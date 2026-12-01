@@ -20,6 +20,7 @@ from .catalog import ExternalTitle
 
 BASE_URL = "https://api.themoviedb.org/3"
 IMAGE_URL = "https://image.tmdb.org/t/p/w342"
+BACKDROP_URL = "https://image.tmdb.org/t/p/w1280"  # a cena larga, para o topo da página do título
 MAX_ACTORS = 8
 
 # IDs de gênero do TMDB -> gêneros do Tastory (IDs são estáveis e independem do idioma)
@@ -132,11 +133,15 @@ class TmdbCatalogProvider:
             "year": _year(item.get("release_date") or item.get("first_air_date")),
             "overview": (item.get("overview") or "").strip(),
             "poster_url": f"{IMAGE_URL}{poster}" if poster else None,
+            "backdrop_url": f"{BACKDROP_URL}{item['backdrop_path']}" if item.get("backdrop_path") else None,
             "genres": map_genres(media_type, genre_ids),
             "tags": [],
             "creators": [],
             "actors": [],
             "popularity": normalize_popularity(item.get("popularity"), item.get("vote_average")),
+            # Idioma original e país, para as pontes fracas com a música (RFF26)
+            "language": item.get("original_language") or None,
+            "countries": countries_of(item),
         }
 
     def _enrich(self, t: ExternalTitle) -> ExternalTitle:
@@ -156,6 +161,9 @@ class TmdbCatalogProvider:
         full["creators"] = list(dict.fromkeys(creators))[:3]
         full["actors"] = [c["name"] for c in cast][:MAX_ACTORS]
         full["tags"] = [k["name"].lower() for k in keywords][:8]
+        full["duration_min"] = runtime_of(d, tmdb_type)
+        if tmdb_type == "tv":
+            full["seasons"] = seasons_of(d)
         return full
 
     def _enrich_all(self, titles: list[ExternalTitle]) -> list[ExternalTitle]:
@@ -194,6 +202,23 @@ class TmdbCatalogProvider:
         out = [t for r, tt in results if (t := self._from_item(r, tt))]
         return out[:limit]
 
+    def watch_providers(self, media_type: str, tmdb_id: int) -> list[dict]:
+        """Onde assistir no país configurado (RFF19): assinatura, aluguel e compra. Os dados são da JustWatch, e
+        exibi-los exige o crédito. Cada item: {"service", "kind" (flatrate | rent | buy), "logo", "link"}."""
+        data = self._get(f"/{TYPE_TO_TMDB[media_type]}/{tmdb_id}/watch/providers").get("results", {}).get(self.region, {})
+        link = data.get("link")
+        items = []
+        for kind in ("flatrate", "rent", "buy"):
+            for p in sorted(data.get(kind, []), key=lambda p: p.get("display_priority", 99)):
+                logo = p.get("logo_path")
+                items.append({
+                    "service": p.get("provider_name", "?"),
+                    "kind": kind,
+                    "logo": f"https://image.tmdb.org/t/p/w92{logo}" if logo else None,
+                    "link": link,
+                })
+        return items
+
     def get_title(self, media_type: str, tmdb_id: int) -> ExternalTitle:
         """Um título completo (com detalhes) pelo ID do TMDB."""
         tmdb_type = TYPE_TO_TMDB[media_type]
@@ -202,6 +227,75 @@ class TmdbCatalogProvider:
 
     def close(self) -> None:
         self._client.close()
+
+
+def countries_of(item: dict) -> list[str]:
+    """O país de origem: `origin_country` (séries e detalhes de filmes) ou os países de produção."""
+    found = item.get("origin_country") or [c.get("iso_3166_1") for c in item.get("production_countries") or []]
+    return [c for c in found if c][:3]
+
+
+def seasons_of(details: dict) -> list[dict]:
+    """As temporadas de uma série (RFF24), sem a "temporada 0" de especiais: número, nome, episódios e ano."""
+    return [
+        {"number": t["season_number"], "name": t.get("name"), "episodes": t.get("episode_count"),
+         "year": _year(t.get("air_date"))}
+        for t in details.get("seasons") or []
+        if (t.get("season_number") or 0) > 0
+    ]
+
+
+def runtime_of(details: dict, tmdb_type: str) -> int | None:
+    """Duração em minutos: a do filme ou a de um episódio da série (RFF20)."""
+    if tmdb_type == "movie":
+        return details.get("runtime") or None
+    episode = (details.get("episode_run_time") or [None])[0]
+    last = (details.get("last_episode_to_air") or {}).get("runtime")
+    return episode or last or None
+
+
+def fill_durations(db, provider: TmdbCatalogProvider) -> dict:
+    """Completa a duração (RFF20), o idioma original e o país (pontes fracas, RFF26) dos filmes e séries do TMDB que
+    ainda não têm, e as temporadas das séries (RFF24), com uma consulta de detalhes por título."""
+    from sqlalchemy import select
+
+    from ..models import Media
+
+    rows = [
+        m
+        for m in db.scalars(select(Media).where(Media.source == "tmdb", Media.type.in_(("movie", "series"))))
+        if m.duration_min is None or not m.language or (m.type == "series" and not m.seasons) or not m.backdrop_url
+    ]
+
+    def details(m: Media) -> dict | None:
+        tmdb_type, tmdb_id = m.external_id.split("-", 1)
+        try:
+            return provider._get(f"/{tmdb_type}/{tmdb_id}")
+        except TmdbError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=provider.max_workers) as pool:
+        found = list(pool.map(details, rows))
+    filled = languages = seasons = 0
+    for m, d in zip(rows, found):
+        if not d:
+            continue
+        tmdb_type = m.external_id.split("-", 1)[0]
+        if m.duration_min is None and (minutes := runtime_of(d, tmdb_type)):
+            m.duration_min = minutes
+            filled += 1
+        if not m.language and d.get("original_language"):
+            m.language = d["original_language"]
+            languages += 1
+        if not m.countries:
+            m.countries = countries_of(d)
+        if not m.backdrop_url and d.get("backdrop_path"):
+            m.backdrop_url = f"{BACKDROP_URL}{d['backdrop_path']}"
+        if m.type == "series" and not m.seasons and (found_seasons := seasons_of(d)):
+            m.seasons = found_seasons
+            seasons += 1
+    db.commit()
+    return {"checked": len(rows), "filled": filled, "languages": languages, "seasons": seasons}
 
 
 def enrich_catalog(db, provider: TmdbCatalogProvider, only_missing_posters: bool = True) -> dict:
@@ -217,7 +311,8 @@ def enrich_catalog(db, provider: TmdbCatalogProvider, only_missing_posters: bool
     from .catalog import merge_media, title_key
 
     rows = [
-        m for m in db.scalars(select(Media).where(Media.source != "tmdb"))
+        # Só filmes e séries: os álbuns vêm do MusicBrainz e não existem no TMDB
+        m for m in db.scalars(select(Media).where(Media.source != "tmdb", Media.type.in_(("movie", "series"))))
         if not (only_missing_posters and m.poster_url)
     ]
     taken = {
@@ -261,6 +356,7 @@ def enrich_catalog(db, provider: TmdbCatalogProvider, only_missing_posters: bool
         m.overview = t["overview"] or m.overview
         m.genres = t["genres"] or m.genres
         m.actors = t["actors"]
+        m.duration_min = t.get("duration_min") or m.duration_min
         enriched += 1
     db.commit()
     return {"checked": len(rows), "enriched": enriched, "not_found": not_found, "merged": merged}

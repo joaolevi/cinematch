@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -7,15 +7,22 @@ import Highlight from "../components/Highlight";
 import MediaCard from "../components/MediaCard";
 import Polaroid from "../components/Polaroid";
 import Poster from "../components/Poster";
+import ArrivalsNote from "../components/ArrivalsNote";
+import ChallengeCard from "../components/ChallengeCard";
+import ContinueWatching from "../components/ContinueWatching";
+import ReceivedSuggestions from "../components/ReceivedSuggestions";
+import Memories from "../components/Memories";
+import { DoubleFeatureOfTheDay, Shortcuts } from "../components/HomeSpotlights";
+import TopTen from "../components/TopTen";
+import RateReminder from "../components/RateReminder";
 import SeenModal from "../components/SeenModal";
 import SeenStamp from "../components/SeenStamp";
 import Toast from "../components/Toast";
 import WatchedBy from "../components/WatchedBy";
 import { isUpcoming } from "../format";
 import { OnScreen, useImpressions } from "../impressions";
-import { diaryChanged, useDiaryVersion, useSeen } from "../seen";
-import { tasteOf } from "../taste";
-import type { CommunityEntry, DiaryEntry, Feed, FeedbackAction, Media, Recommendation, UserList } from "../types";
+import { diaryChanged, seenLabel, useDiaryVersion, useSeen } from "../seen";
+import type { Top, Challenge, CommunityEntry, DiaryEntry, Feed, FeedbackAction, Media, Recommendation, UserList } from "../types";
 import { TAPE_COLORS } from "../ui";
 import { usePageTitle } from "../usePageTitle";
 import ListName from "../components/ListName";
@@ -28,11 +35,18 @@ function greeting(): string {
   return hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
 }
 
+/** "22/11": cabe na legenda da polaroide pequena, até no celular. */
 function shortDate(iso: string): string {
   return new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString("pt-BR", {
-    day: "numeric",
-    month: "short",
+    day: "2-digit",
+    month: "2-digit",
   });
+}
+
+/** O número do dia de hoje, no fuso de quem usa: muda a aposta do dia à meia-noite. */
+function dayNumber(): number {
+  const now = new Date();
+  return Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
 }
 
 /** Cabeçalho de cada seção: título, uma anotação à mão e o link para ver tudo. */
@@ -41,18 +55,23 @@ function SectionHeader({
   note,
   to,
   linkLabel,
+  actions,
 }: {
   title: ReactNode;
   note?: string;
   to?: string;
   linkLabel?: string;
+  actions?: ReactNode;
 }) {
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-      <h2 className="font-display text-2xl font-bold">
-        {title}
-        {note && <span className="block font-hand text-xl font-bold text-accent sm:ml-3 sm:inline">{note}</span>}
-      </h2>
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+        <h2 className="font-display text-2xl font-bold">
+          {title}
+          {note && <span className="block font-hand text-xl font-bold text-accent sm:ml-3 sm:inline">{note}</span>}
+        </h2>
+        {actions}
+      </div>
       {to && (
         <Link to={to} className="text-sm font-bold text-accent hover:underline">
           {linkLabel} →
@@ -62,25 +81,14 @@ function SectionHeader({
   );
 }
 
-function Shelf(props: {
-  title: ReactNode;
-  label?: string;
-  note?: string;
-  to?: string;
-  linkLabel?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section>
-      <SectionHeader {...props} />
-      <Carousel label={props.label ?? (typeof props.title === "string" ? props.title : "fileira")}>
-        {props.children}
-      </Carousel>
-    </section>
-  );
-}
-
 const shelfItem = "w-36 shrink-0 snap-start pt-2 sm:w-40";
+
+type ShelfView = "top" | "trending" | "upcoming";
+const SHELF_VIEWS: Record<ShelfView, { button: string; title: string; note: string }> = {
+  top: { button: "Queridinhos", title: "Queridinhos da semana", note: "o que a comunidade mais registrou" },
+  trending: { button: "Em alta", title: "Em alta agora", note: "o que todo mundo está vendo" },
+  upcoming: { button: "Em breve", title: "Em breve", note: "pra anotar na agenda" },
+};
 
 /** Página inicial: um resumo de tudo, como a home do Letterboxd ou do Spotify. */
 export default function HomePage() {
@@ -95,9 +103,19 @@ export default function HomePage() {
   const [upcoming, setUpcoming] = useState<Media[]>([]);
   const [community, setCommunity] = useState<CommunityEntry[]>([]);
   const [watchlist, setWatchlist] = useState<UserList["items"]>([]);
+  const [theme, setTheme] = useState<UserList | null>(null);
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [top, setTop] = useState<Top | null>(null);
+  const [view, setView] = useState<ShelfView>("top"); // a fileira de baixo: Top 10, em alta ou em breve
+  const hasTop = (top?.items.length ?? 0) >= 3;
+  // O desafio do mês muda a cada registro no diário
+  useEffect(() => {
+    api.challenge().then(setChallenge).catch(() => {});
+  }, [version]);
   const [diary, setDiary] = useState<DiaryEntry[] | null>(null);
   const [seenTarget, setSeenTarget] = useState<Media | null>(null);
   const [stamp, setStamp] = useState(0);
+  const [stampAlbum, setStampAlbum] = useState(false);
   const [toast, setToast] = useState<ReactNode | null>(null);
 
   useEffect(() => {
@@ -109,8 +127,19 @@ export default function HomePage() {
       })
       .catch(() => setRecs([]));
     api
+      .top()
+      .then((t) => {
+        setTop(t);
+        if (t.items.length < 3) setView("trending");
+      })
+      .catch(() => setView("trending"));
+    api
       .trending(undefined, SHELF)
       .then(setTrending)
+      .catch(() => {});
+    api
+      .featured()
+      .then((shelves) => setTheme(shelves.find((s) => s.items.length > 0) ?? null))
       .catch(() => {});
     api
       .community(5)
@@ -158,6 +187,7 @@ export default function HomePage() {
     await api.feedback(media.id, action, rating, review, date);
     setRecs((list) => list?.filter((r) => r.media.id !== media.id) ?? null);
     if (action === "seen") {
+      setStampAlbum(media.type === "album");
       setStamp(Date.now());
       diaryChanged();
     }
@@ -192,13 +222,18 @@ export default function HomePage() {
   }
 
   // O que a pessoa registrou em outra tela sai da aposta do dia
-  const hero = recs?.find((r) => !seen?.has(r.media.id));
-  const taste = diary ? tasteOf(diary) : null;
-  const visto = (id: number) => (seen?.has(id) ? <span className="text-sm">Visto</span> : undefined);
+  // A aposta do dia: uma das cinco melhores sugestões, que muda a cada dia. Assim o Início não repete o destaque do
+  // Para você, que é sempre a primeira
+  const unseen = (recs ?? []).filter((r) => !seen?.has(r.media.id)).slice(0, 5);
+  const hero = unseen.length ? unseen[dayNumber() % unseen.length] : undefined;
+  const visto = (id: number) => {
+    const label = seenLabel(seen?.get(id));
+    return label ? <span className="text-sm">{label}</span> : undefined;
+  };
 
   return (
     <div className="space-y-14">
-      <SeenStamp id={stamp} />
+      <SeenStamp id={stamp} album={stampAlbum} />
       {/* Saudação e aposta do dia ficam juntas: a aposta é a resposta ao "o que vamos ver hoje?" */}
       <div>
         <header>
@@ -207,13 +242,14 @@ export default function HomePage() {
           </h1>
           <p className="font-hand text-2xl font-bold text-accent">o que vamos ver hoje?</p>
         </header>
+        <ArrivalsNote />
 
         {hero && (
           <section>
             <OnScreen key={hero.media.id} rec={hero} onSeen={impressions.mark}>
               <Highlight
                 rec={hero}
-                label={strategy === "trending" ? "Em alta agora" : "Nossa aposta para você"}
+                label={strategy === "trending" ? "Em alta agora" : "A aposta do dia"}
                 act={act}
                 onSeen={() => setSeenTarget(hero.media)}
               />
@@ -227,34 +263,64 @@ export default function HomePage() {
         )}
       </div>
 
-      {watchlist.length > 0 && (
-        <Shelf
-          title={
-            <>
-              Da sua lista <ListName />
-            </>
-          }
-          label="Da sua lista Quero ver"
-          note="pra não esquecer"
-          to="/listas"
-          linkLabel="Ver lista"
-        >
-          {watchlist.slice(0, SHELF).map(({ media }, position) => (
-            <div key={media.id} className={shelfItem}>
-              <MediaCard media={media} pinned={{ position }} sticker={visto(media.id)} compact />
-            </div>
-          ))}
-        </Shelf>
-      )}
+      {/* O que só o Tastory faz, a um clique: o Pede aí, a Sessão pipoca e o gosto em uma frase */}
+      <Shortcuts diary={diary} />
 
-      {trending.length > 0 && (
-        <Shelf title="Em alta agora" note="o que todo mundo está vendo" to="/buscar" linkLabel="Buscar mais">
-          {trending.map((media) => (
-            <div key={media.id} className={shelfItem}>
-              <MediaCard media={media} sticker={visto(media.id)} compact />
-            </div>
-          ))}
-        </Shelf>
+      <ContinueWatching />
+
+      {/* O que veio de quem você segue: os convites e os bilhetinhos lado a lado. Se só um tiver algo, ocupa a linha */}
+      <div className="grid gap-12 lg:grid-cols-2 [&>*:only-child]:lg:col-span-2 [&>*]:min-w-0">
+        <Memories />
+        <ReceivedSuggestions />
+      </div>
+
+      <DoubleFeatureOfTheDay />
+
+      {/* O desafio do mês vem logo depois da aposta: é o convite do mês, e não um rodapé da prateleira do tema */}
+      {theme && challenge && user && <ChallengeCard c={challenge} userId={user.id} all={theme.items.map((i) => i.media)} />}
+
+      {diary && <RateReminder diary={diary} watchlist={watchlist} onSeen={setSeenTarget} />}
+
+
+      {(trending.length > 0 || hasTop) && (
+        // Uma fileira com três visões: o Top 10 do Tastory (dos registros da comunidade), o que está em alta e o que vem aí
+        <section>
+          <SectionHeader
+            title={SHELF_VIEWS[view].title}
+            note={view === "top" && top ? (top.days <= 7 ? "o mais registrado da semana" : "o mais registrado do mês") : SHELF_VIEWS[view].note}
+            to="/buscar"
+            linkLabel="Buscar mais"
+            actions={
+              <div role="group" aria-label="O que mostrar" className="inline-flex rounded-full border border-line bg-bg/40 p-0.5">
+                {(Object.keys(SHELF_VIEWS) as ShelfView[])
+                  .filter((key) => (key === "top" ? hasTop : key === "upcoming" ? upcoming.length >= 3 : true))
+                  .map((key) => (
+                    <button
+                      key={key}
+                      aria-pressed={view === key}
+                      onClick={() => setView(key)}
+                      className={`cursor-pointer rounded-full px-3 py-0.5 text-sm transition ${
+                        view === key ? "bg-accent font-bold text-bg" : "text-stone-300 hover:text-cream"
+                      }`}
+                    >
+                      {SHELF_VIEWS[key].button}
+                    </button>
+                  ))}
+              </div>
+            }
+          />
+          {view === "top" && top ? (
+            <TopTen top={top} sticker={(m) => visto(m.id)} />
+          ) : (
+            <Carousel label={SHELF_VIEWS[view].title}>
+              {(view === "upcoming" ? upcoming : trending).map((media) => (
+                <div key={media.id} className={shelfItem}>
+                  <MediaCard media={media} sticker={visto(media.id)} compact />
+                </div>
+              ))}
+            </Carousel>
+          )}
+        </section>
       )}
 
       {/* As duas colunas terminam na mesma altura: a folha do diário cresce até o fim da lista da Comunidade */}
@@ -263,47 +329,22 @@ export default function HomePage() {
           <SectionHeader title="Do meu diário" to="/diario" linkLabel="Abrir meu diário" />
           <div className="paper relative flex flex-1 -rotate-[0.4deg] flex-col rounded-sm py-6 pr-6 pl-14">
             <span aria-hidden className="tape -top-2.5 left-12 -rotate-6" style={{ background: TAPE_COLORS[0] }} />
-            {taste ? (
-              <>
-                <p className={`font-hand text-xl leading-8 font-bold ${RED_INK}`}>Meu gosto em uma frase:</p>
-                <p className="font-display text-2xl leading-tight font-bold sm:text-3xl">
-                  Sou do time <mark className="marker">{taste.highlight}</mark>
-                  {taste.decade && (
-                    <>
-                      {" "}
-                      dos{" "}
-                      <mark className="marker" style={{ "--marker": "rgb(232 115 90 / 0.5)" } as CSSProperties}>
-                        {taste.decade}
-                      </mark>
-                    </>
-                  )}
-                  .
-                </p>
-                <ul className="mt-2 font-hand text-xl leading-8 font-semibold opacity-85">
-                  {taste.facts.slice(0, 2).map((fact) => (
-                    <li key={fact}>→ {fact}</li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <>
-                <p className={`font-hand text-xl leading-8 font-bold ${RED_INK}`}>Querido diário,</p>
-                <p className="font-display text-2xl leading-tight font-bold">
-                  {diary?.length ? "estou só começando." : "ainda não registrei nada."}
-                </p>
-                <p className="mt-2 font-hand text-2xl leading-8 font-semibold opacity-85">
-                  {diary?.length
-                    ? "Com 3 títulos, eu descubro aqui o meu gosto em uma frase."
-                    : "Minha história começa quando eu marcar Já vi ou usar o + Registrar, lá em cima."}
-                </p>
-              </>
+            {/* A frase do gosto fica no perfil; aqui, só os últimos registros */}
+            <p className={`font-hand text-xl leading-8 font-bold ${RED_INK}`}>
+              {diary?.length ? "Os últimos que eu registrei:" : "Querido diário,"}
+            </p>
+            {!diary?.length && (
+              <p className="mt-1 font-hand text-2xl leading-8 font-semibold opacity-85">
+                Minha história começa quando eu marcar Já vi ou usar o + Registrar, lá em cima.
+              </p>
             )}
             {!!diary?.length && (
-              <ul className="mt-6 grid grid-cols-4 gap-3 sm:gap-4">
-                {diary.slice(0, 4).map((e, position) => (
+              // Duas fileiras de quatro: a folha acompanha a altura da Comunidade ao lado, sem sobrar papel em branco
+              <ul className="mt-4 grid grid-cols-4 gap-x-3 gap-y-5 sm:gap-x-5">
+                {diary.slice(0, 8).map((e, position) => (
                   <li key={e.id} className="group">
                     <Link to={`/media/${e.media.id}`} title={e.media.title}>
-                      <Polaroid position={position} caption={e.consumed_at ? shortDate(e.consumed_at) : "♥"} small>
+                      <Polaroid position={position} caption={e.consumed_at ? shortDate(e.consumed_at) : "♥"} album={e.media.type === "album"}>
                         <Poster media={e.media} compact rounded="rounded-[1px]" />
                       </Polaroid>
                     </Link>
@@ -320,12 +361,11 @@ export default function HomePage() {
             <p className="text-muted">Ainda não tem registros por aqui.</p>
           ) : (
             <ul className="divide-y divide-line/60">
-              {community.map((entry, position) => (
+              {community.map((entry) => (
+                // O mesmo formato da Comunidade: pôster, título, quem viu com a nota e o começo da resenha
                 <li key={entry.id} className="flex gap-4 py-3">
-                  <Link to={`/media/${entry.media.id}`} className="group w-12 shrink-0" aria-label={entry.media.title}>
-                    <Polaroid position={position} small>
-                      <Poster media={entry.media} compact rounded="rounded-[1px]" />
-                    </Polaroid>
+                  <Link to={`/media/${entry.media.id}`} className="w-12 shrink-0 self-start" aria-label={entry.media.title}>
+                    <Poster media={entry.media} compact rounded="rounded-md" />
                   </Link>
                   <div className="min-w-0 flex-1">
                     <Link to={`/media/${entry.media.id}`} className="font-display font-bold hover:text-accent">
@@ -334,9 +374,11 @@ export default function HomePage() {
                     <div className="mt-0.5">
                       <WatchedBy
                         name={entry.user_name}
+                        userId={entry.user_id}
                         rating={entry.rating}
                         consumedAt={entry.consumed_at}
                         createdAt={entry.created_at}
+                        album={entry.media.type === "album"}
                       />
                     </div>
                     {entry.review && <p className="mt-1 line-clamp-2 text-sm text-stone-300">{entry.review}</p>}
@@ -348,15 +390,6 @@ export default function HomePage() {
         </section>
       </div>
 
-      {upcoming.length >= 3 && (
-        <Shelf title="Em breve" note="pra anotar na agenda">
-          {upcoming.map((media) => (
-            <div key={media.id} className={shelfItem}>
-              <MediaCard media={media} compact />
-            </div>
-          ))}
-        </Shelf>
-      )}
 
       {seenTarget && (
         <SeenModal

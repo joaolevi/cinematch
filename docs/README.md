@@ -1,22 +1,25 @@
 # Documentação do Tastory
 
-> **Versão 1, 10/11/2026.** O MVP foi entregue e apresentado em 10/11/2026. Esta pasta tem três partes: gestão do
-> projeto, requisitos e documentação técnica.
+> **Versão 2, 01/12/2026.** A versão final foi apresentada em 26/11/2026, e a release saiu em 01/12/2026. O MVP,
+> entregue em 10/11/2026, fica como histórico. Esta pasta tem três partes: gestão do projeto, requisitos e
+> documentação técnica.
 
 ## Por onde começar
 
-- **Para entender o projeto:** o [registro do MVP](gestao/MVP.md) e o [plano de incrementos](requisitos/incrementos.md).
+- **Para entender o projeto:** o [plano de incrementos](requisitos/incrementos.md), com o que foi feito e o que ficou
+  de fora, a [arquitetura](tecnico/ARQUITETURA.md) e a [avaliação do recomendador](tecnico/AVALIACAO.md).
 - **Para desenvolver:** a [arquitetura](tecnico/ARQUITETURA.md), o [guia da API](tecnico/API.md) e o
   [CONTRIBUTING](../CONTRIBUTING.md).
 - **Para publicar ou apresentar:** o [guia de deploy](tecnico/DEPLOY.md), com o plano B.
+- **Histórico:** o [registro do MVP](gestao/MVP.md) e o [plano original](gestao/PLANO.md).
 
 ## Gestão do projeto (`gestao/`)
 
 | Documento | Conteúdo |
 |---|---|
-| [MVP.md](gestao/MVP.md) | Escopo, resultado da entrega, critérios de pronto, decisões, controle de mudanças e riscos do MVP |
+| [MVP.md](gestao/MVP.md) | Registro do MVP de 10/11/2026, mantido como histórico: escopo, resultado, critérios de pronto, decisões, controle de mudanças e riscos |
 | [ENTREGAS.md](gestao/ENTREGAS.md) | Equipe, RACI e critérios de aceite de cada pacote da EAP, com a situação na entrega |
-| [HOMOLOGACAO.md](gestao/HOMOLOGACAO.md) | Roteiro de teste com pessoas, para a beta do incremento 3, e a consulta da análise |
+| [HOMOLOGACAO.md](gestao/HOMOLOGACAO.md) | Roteiro de teste com pessoas (o teste não aconteceu), a auditoria de acessibilidade e a consulta da análise |
 | [PLANO.md](gestao/PLANO.md) | Plano original de 05/11/2026, mantido como histórico |
 | [pitch-tastory.pdf](gestao/pitch-tastory.pdf) | Pitch: DCU, DA, EAP, RACI e estágios do PRINCE2 |
 
@@ -37,5 +40,5 @@
 | [ARQUITETURA.md](tecnico/ARQUITETURA.md) | Decisões técnicas, o modelo de recomendação depois do MVP e as pontes entre mídias |
 | [AVALIACAO.md](tecnico/AVALIACAO.md) | Experimentos (EXP01 a EXP04), evidências de carga e de qualidade e fontes de dados avaliadas |
 | [DEPLOY.md](tecnico/DEPLOY.md) | Como publicar, carregar o MovieLens, fazer backup e o plano B |
-| [API.md](tecnico/API.md) | Guia da API para quem consome |
-| [openapi.json](tecnico/openapi.json) | Contrato OpenAPI, gerado pelo `make openapi` |
+| [API.md](tecnico/API.md) | Guia de uso da API: autenticação, fluxo das telas e regras. O contrato é o Swagger (D26) |
+| [openapi.json](tecnico/openapi.json) | O contrato da API (o mesmo do Swagger), gerado pelo `make openapi` |

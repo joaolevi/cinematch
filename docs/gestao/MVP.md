@@ -1,13 +1,17 @@
 # Escopo do MVP
 
-> **Versão 27, 10/11/2026. MVP entregue e apresentado em 10/11/2026, às 17h, com o sistema publicado.** Gerente de projeto: Sophia.
+> **Registro histórico do MVP de 10/11/2026, que não é mais atualizado.** O estado atual, da versão final (26/11/2026),
+> está no [plano de incrementos](../requisitos/incrementos.md) e no [índice da documentação](../README.md).
+
+> **Versão 29, 10/11/2026. MVP entregue e apresentado em 10/11/2026, às 17h, com o sistema publicado.** Gerente de projeto: Sophia.
 > Documentos ligados: [requisitos](../requisitos/README.md), [plano de incrementos](../requisitos/incrementos.md), [equipe e entregas](ENTREGAS.md), [guia de deploy](../tecnico/DEPLOY.md), [teste com pessoas](HOMOLOGACAO.md) e [arquitetura](../tecnico/ARQUITETURA.md).
 
 ## Resultado da entrega
 
 O MVP foi entregue e apresentado em 10/11/2026, às 17h, com a demonstração feita no sistema publicado. A API cobre os
 13 casos de uso do pitch para filmes e séries, e os 27 requisitos funcionais **Deve** foram atendidos e testados pelo
-QA na `homol`. Os 115 testes offline e os 13 com o TMDB real passam, e o CI roda em todo PR.
+QA na `homol`. Os 115 testes offline e os 13 com o TMDB real passam, e o CI roda em todo PR. Depois da apresentação,
+a `homol` subiu para a `main` ([#35](https://github.com/joaolevi/cinematch/pull/35)), que ganhou a tag `entrega-10-11`.
 
 Ficaram de fora do combinado:
 
@@ -87,7 +91,7 @@ Os critérios de cada pacote da EAP estão em [ENTREGAS.md](ENTREGAS.md#critéri
 ## Cronograma planejado
 
 Mantido como registro do planejamento. O teste interno de 09/11 (itens 3 e 4 de segunda) não aconteceu, e a
-subida da `homol` para a `main` (item 6) ficou para depois da entrega.
+subida da `homol` para a `main` (item 6) foi feita depois da apresentação, em 10/11 ([#35](https://github.com/joaolevi/cinematch/pull/35)).
 
 ### Sex 06/11
 
@@ -208,7 +212,7 @@ Nenhuma decisão pendente em 06/11/2026.
 | Publicar com as credenciais do repositório | Qualquer pessoa entra como administrador | Tratar o RNF12 como condição para publicar | Sophia |
 | Registros visíveis na Comunidade | Quem tem conta vê o que as outras pessoas marcaram como Já vi, sem poder esconder | Avisar no cadastro e na página (RNF20) e aceitar e-mail fictício. A escolha de privacidade fica para depois (RFF10) | Sophia |
 | Resenhas de contas simuladas na publicação | Pessoas que não existem apareceriam no detalhe dos títulos e nas médias | Fazer a carga com `--no-synthetic`, como no [guia](../tecnico/DEPLOY.md#2-fazer-a-carga-inicial) | Vinicius |
-| Mudança no banco depois da publicação | O projeto não tem migrations: uma coluna nova derruba a busca e o feed até alguém ajustar o banco | Não mudar os modelos até a entrega. Se for inevitável, seguir o [guia](../tecnico/DEPLOY.md#atualizar-o-sistema-publicado) | Sophia |
+| Mudança no banco depois da publicação | O projeto não tem migrations: uma coluna nova derruba a busca e o feed até alguém ajustar o banco | Não mudar os modelos até a entrega. Depois dela, resolvido pelo RNFF01: o banco muda por migrações (D25) | Sophia |
 | O deploy não ficar estável a tempo | Sem URL pública na entrega | Decidir na manhã de segunda (09/11) e, se preciso, apresentar localmente | Vinicius |
 | Servidor fora do ar | Queda de energia ou de internet na casa do Vinicius derruba o sistema | Conferir a URL antes da apresentação e manter a execução local como plano B | Vinicius |
 | Exposição da rede doméstica | Um site público pode abrir um caminho para a rede da casa | Usar túnel com HTTPS e não abrir portas no roteador | Vinicius |

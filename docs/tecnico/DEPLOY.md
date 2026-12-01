@@ -1,13 +1,16 @@
 # Guia para o deploy
 
-> **Versão 2, 10/11/2026.** Responsável: Vinicius. Parte do [MVP](../gestao/MVP.md). Os requisitos estão em [nao-funcionais.md](../requisitos/nao-funcionais.md) (RNF11 a RNF19).
+> **Versão 4, 01/12/2026.** Revisão para a versão final: o servidor nas entregas e depois delas, todos os atalhos de carga do `Makefile` e o banco na migração 0010. Responsável: Vinicius. Parte do [MVP](../gestao/MVP.md). Os requisitos estão em [nao-funcionais.md](../requisitos/nao-funcionais.md) (RNF11 a RNF19).
 
-O sistema está publicado no servidor do Vinicius, sem custo (decisão D12), com o arquivo `docker-compose.prod.yml`. Foi
-o sistema usado na apresentação de 10/11/2026. Por enquanto, o acesso está liberado só para um IP: falta abrir a URL
-pública (seção 4) e carregar o MovieLens (seção 3).
+Nas duas entregas, o MVP em 10/11/2026 e a versão final em 26/11/2026, o sistema estava publicado no servidor do
+Vinicius, sem custo (decisão D12), com o arquivo `docker-compose.prod.yml`. O servidor é de uma pessoa da equipe e pode
+não estar mais no ar depois da entrega. Para ver o sistema a qualquer momento, rode-o localmente, como no
+[README](../../README.md#-como-rodar-local) ou no [plano B](#plano-b). Este guia fica para quem quiser publicar de novo.
 
-Os comandos abaixo têm atalhos no `Makefile`: `make prod-up`, `make prod-logs`, `make prod-seed CONFIRMAR=sim`,
-`make prod-movielens DATA=/caminho/ml-32m` e `make backup`.
+Os comandos abaixo têm atalhos no `Makefile` (`make help` lista todos): `make prod-up`, `make prod-logs`,
+`make prod-seed CONFIRMAR=sim`, `make prod-vitrine`, `make prod-movielens DATA=/caminho/ml-32m`,
+`make prod-series-parecidas`, `make prod-albuns`, `make prod-cinebiografias`, `make prod-duracoes`,
+`make prod-servicos` e `make backup`.
 
 ## 1. Configurar
 
@@ -30,11 +33,11 @@ o teste do fluxo completo.
 Rode uma única vez:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production exec api python -m scripts.seed --no-sim --no-synthetic --tmdb
+docker compose -f docker-compose.prod.yml --env-file .env.production exec api python -m scripts.seed --no-sim --no-synthetic --tmdb --sem-vitrine
 ```
 
 **Esse comando apaga todas as tabelas**, então nunca o execute com usuários reais no banco. O `--no-sim` deixa o painel de
-métricas vazio, e o `--no-synthetic` evita contas simuladas, para só aparecerem notas e resenhas de pessoas reais. Em teste, a carga levou cerca de 2 minutos e gerou cerca de 3.950 títulos, quase todos com pôster.
+métricas vazio, e o `--no-synthetic` e o `--sem-vitrine` evitam contas simuladas e de exemplo, para só aparecerem notas e resenhas de pessoas reais. Para uma apresentação, `make prod-vitrine` preenche a conta demo e cria as pessoas de exemplo, sem apagar nada. Em teste, a carga levou cerca de 2 minutos e gerou cerca de 3.950 títulos, quase todos com pôster.
 
 ## 3. Carregar as recomendações de filmes
 
@@ -50,9 +53,17 @@ cd ~ && curl -LO https://files.grouplens.org/datasets/movielens/ml-32m.zip && un
 # 2. Importar, a partir da pasta do repositório (no teste: 31 s e 71.835 vizinhos para 1.438 filmes)
 make prod-movielens DATA=$HOME/ml-32m
 
-# 3. Ligar: no .env.production, TASTORY_USE_EXTERNAL_NEIGHBORS=true (acrescente a linha se não existir), e subir de novo
+# 3. Séries parecidas pela rota de recomendações do TMDB (RNFF06): traz até 60 séries novas, então rode depois os
+#    serviços e as durações delas
+make prod-series-parecidas
+make prod-duracoes && make prod-servicos
+
+# 4. Ligar: desde 25/11, TASTORY_USE_EXTERNAL_NEIGHBORS já vem true no docker-compose.prod.yml. Se o .env.production
+#    tiver a linha com false, de antes de 01/12, troque para true. Depois, suba de novo
 make prod-up
 ```
+
+Sem vizinhos carregados, a opção ligada não quebra nada: o recomendador volta ao colaborativo das pessoas do Tastory.
 
 Para conferir, as duas coisas precisam ser verdade: a contagem bem maior que zero e a opção `=true`.
 
@@ -102,22 +113,72 @@ docker compose -f docker-compose.prod.yml --env-file .env.production up -d
 Para publicar uma nova versão, rode `git pull` e `make prod-up`. Os dados continuam no banco, desde que você não use `down -v`
 nem `make prod-seed`.
 
-O projeto não tem migrations. Ao subir, a API cria as tabelas que faltam, mas **não altera as que já existem**:
-
-| Mudança no código | O que acontece | O que fazer |
-|---|---|---|
-| Nada nos modelos | Atualiza normalmente | Só publicar |
-| Tabela nova | A API cria sozinha | Só publicar |
-| Coluna nova em tabela existente | A API sobe, mas busca e feed dão erro 500 | Fazer backup, rodar o `ALTER TABLE` e publicar |
-
-Exemplo de coluna nova, sempre com valor padrão, para a versão antiga continuar funcionando:
+O banco muda por migrações (D25). Ao subir, a API aplica sozinha as que faltam, sem apagar dados. Antes de publicar uma
+versão que traz migração nova (um arquivo novo em `backend/migrations/versions/`), faça o backup:
 
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production exec -T db psql -U tastory tastory -c "alter table media add column exemplo json not null default '[]'"
+make backup
+git pull
+make prod-up
+make prod-logs   # procure "Banco atualizado: versão 0001 -> 0002"
 ```
 
-Depois da carga inicial, evite mudar `backend/app/models.py` até a entrega. Nunca use `make prod-seed` para resolver erro de
-banco, porque ele apaga as contas e o histórico.
+**Na primeira publicação com migrações**, o banco do servidor, criado antes delas, é adotado na versão `0001`. O log mostra
+"Banco criado antes das migrações: adotado na versão 0001". Se o banco não conferir com o do MVP, a API não sobe, e o log
+lista o que está diferente. Nesse caso, nada no banco foi alterado: chame a Sophia antes de mexer.
+
+**Álbuns (RFF01).** O banco publicado já tem dados, então o seed não roda de novo. Depois de publicar a versão com os
+álbuns, carregue o catálogo de demonstração uma vez, a partir do retrato que está no repositório (não consulta a
+internet; rodar de novo só atualiza):
+
+```bash
+make prod-albuns
+```
+
+**Cinebiografias (RFF26).** Os filmes e os discos da lista `backend/data/cinebiografias.csv`, como "Elis" e "Elis &
+Tom", entram com um comando (uns 2 minutos, porque o MusicBrainz pede uma consulta por segundo). As pontes entre eles
+são refeitas sozinhas quando a API sobe:
+
+```bash
+make prod-cinebiografias
+```
+
+Os filmes trazidos ainda não têm onde assistir: depois, rode `make prod-servicos`.
+
+**Duração, idioma e climas (RFF20, RFF26, RNFF09).** Os climas são calculados sozinhos quando a API sobe. A duração,
+o idioma original e o país dos filmes e das séries vêm do TMDB e precisam ser buscados uma vez (uma consulta por
+título, uns 2 minutos), para o filtro "Até 2h" e as pontes de idioma funcionarem:
+
+```bash
+make prod-duracoes
+```
+
+O mesmo comando busca as temporadas das séries (RFF24), para o "Estou assistindo" e os episódios, e a imagem larga
+de cada filme e série, para o topo da página do título.
+
+**Aviso do Quero ver (RFF29).** O aviso de que um título guardado chegou a um serviço da pessoa depende de atualizar onde
+assistir. Rode `make prod-servicos` uma vez por semana, por exemplo com o `cron` do servidor
+(`0 6 * * 1 cd /caminho/do/repositorio && make prod-servicos`). A primeira atualização de cada título não gera aviso, porque
+não dá para saber quando ele chegou.
+
+**Onde assistir (RFF21).** O "Só nos meus serviços" e a Sessão pipoca usam onde cada filme e série está, que também
+vem do TMDB, com dados da JustWatch. Busque uma vez depois de publicar (uma consulta por título, uns 2 minutos); rodar
+de novo atualiza o que tiver mais de 7 dias:
+
+```bash
+make prod-servicos
+```
+
+Para ver em que versão o banco está:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production exec api python -m alembic current
+```
+
+Na versão final, o banco está na `0010`.
+
+Se uma migração der errado, restaure o backup da seção 5 e publique a versão anterior. Nunca use `make prod-seed` para
+resolver erro de banco, porque ele apaga as contas e o histórico.
 
 ## Antes de apresentar
 
@@ -137,8 +198,8 @@ docker compose -f docker-compose.prod.yml --env-file .env.production exec -T db 
 
 ## Plano B
 
-Se a URL pública falhar, o sistema roda em uma máquina local, com o mesmo banco. Prepare tudo antes, enquanto há internet.
-Na entrega de 10/11 o plano B não foi preciso, mas ele continua valendo para as próximas apresentações.
+Se a URL pública falhar, ou se o servidor não estiver mais no ar, o sistema roda em uma máquina local, com o mesmo
+banco. Prepare tudo antes, enquanto há internet.
 
 **1. Gere uma cópia do banco.** No servidor, use o comando de backup da seção 5. Sem servidor, faça a carga das seções 2 e 3 em
 qualquer máquina com a chave do TMDB. O arquivo tem e-mails e senhas criptografadas, então não o envie para o git nem para grupos.
@@ -147,7 +208,7 @@ qualquer máquina com a chave do TMDB. O arquivo tem e-mails e senhas criptograf
 
 ```bash
 git clone https://github.com/joaolevi/cinematch.git && cd cinematch
-git checkout homol
+git checkout entrega-final    # a versão final; a homol é a versão em teste
 docker compose build
 docker compose pull db
 ```

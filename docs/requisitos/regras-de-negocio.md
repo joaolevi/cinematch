@@ -2,8 +2,9 @@
 
 > [Voltar ao índice](README.md) · A ligação com código e testes está no fim deste arquivo.
 
-As regras RN02, RN12, RN13, RN14 e RN16 foram corrigidas em 06/11/2026 e estão na branch `homol`, que ainda não subiu para a `main`.
+As regras RN02, RN12, RN13, RN14 e RN16 foram corrigidas em 06/11/2026 e estão na `main` desde a entrega, com a tag `entrega-10-11` ([#35](https://github.com/joaolevi/cinematch/pull/35)).
 RN12, RN13 e RN14 foram aprovadas por Sophia (GP) em 05/11/2026.
+As regras são as do MVP. Na versão final, apresentada em 26/11/2026 e com release em 01/12/2026, o que mudou está anotado em RN05, RN11, RN21 e RN26.
 
 ## Conta e acesso
 
@@ -20,7 +21,7 @@ RN12, RN13 e RN14 foram aprovadas por Sophia (GP) em 05/11/2026.
 |---|---|---|
 | RN03 | A nota é opcional e vai de 0,5 a 5 em passos de 0,5 | Atende |
 | RN04 | A resenha é opcional e tem até 2000 caracteres | Atende, sem teste |
-| RN05 | Há um registro de diário por usuário e título; registrar de novo atualiza o existente | Atende, sem teste. Vale só para o MVP: o sistema final deve preservar o histórico ([RFF12](funcionais.md#rff12)) |
+| RN05 | Há um registro de diário por usuário e título; registrar de novo atualiza o existente | Atende, sem teste. Vale só para o MVP: o sistema final deve preservar o histórico ([RFF12](funcionais.md#rff12)). Como o RFF12 não foi feito, a regra continua valendo na versão final; as notas por episódio e por faixa ficam numa tabela à parte e não a mudam |
 | RN06 | Registrar consumo tira o título da watchlist e dos descartes | Atende, sem teste |
 | RN08 | A watchlist é criada no cadastro e não pode ser excluída nem renomeada | Atende |
 | RN13 | Resenha oculta continua oculta quando o autor a edita; só o admin restaura | Atende |
@@ -32,7 +33,7 @@ RN12, RN13 e RN14 foram aprovadas por Sophia (GP) em 05/11/2026.
 |---|---|---|
 | RN07 | O feed não mostra títulos registrados, descartados ou na watchlist | Atende |
 | RN20 | O feed só sugere títulos do TMDB com sinopse, pôster e nome com letras latinas ou só números, como 1917. A busca mostra todos | Atende |
-| RN11 | O grupo A/B alterna pela ordem de cadastro | Atende |
+| RN11 | O grupo A/B alterna pela ordem de cadastro | Atendia no MVP. Na versão final, o teste A/B acabou (D29): toda conta nova entra no grupo A e todo mundo recebe o híbrido |
 | RN12 | Taxa de aceitação = títulos aceitos (Quero ver ou Já vi) ÷ títulos exibidos, contando cada par usuário e título uma única vez e apenas títulos exibidos no feed. Um título conta como exibido quando pelo menos metade do card fica na tela por 1 segundo seguido, ou quando a pessoa reage a ele. A comparação entre os grupos A e B usa só as sugestões personalizadas: as "Em alta" entram apenas na taxa geral | Atende |
 
 ## Catálogo
@@ -54,11 +55,11 @@ RN12, RN13 e RN14 foram aprovadas por Sophia (GP) em 05/11/2026.
 
 | ID | Regra | Situação |
 |---|---|---|
-| RN21 | Só entram registros de "Já vi" de contas comuns. Ficam de fora as contas simuladas, a demo, o admin e os títulos marcados no onboarding | Atende |
+| RN21 | Só entram registros de "Já vi" de contas comuns. Ficam de fora as contas simuladas, a demo, o admin e os títulos marcados no onboarding | Atende. Na versão final, entram também as séries que a pessoa está assistindo (RFF24), e vale a escolha de quem vê os registros (RFF10) |
 | RN22 | "Quero ver", listas e "Não me interesso" nunca aparecem | Atende |
 | RN23 | Resenha oculta pela moderação não aparece. O registro continua, sem o texto | Atende |
 | RN24 | A página mostra o nome da pessoa, nunca o e-mail | Atende |
-| RN26 | O item mostra quando a pessoa viu. Sem data informada, mostra quando ela registrou. Resenhas ocultas não contam em "Quem mais escreve" | Atende |
+| RN26 | O item mostra quando a pessoa viu. Sem data informada, mostra quando ela registrou. Resenhas ocultas não contam em "Quem mais escreve" | Atende. Na versão final, o bilhete se chama "Resenhas mais curtidas" e ordena pelas curtidas recebidas (RFF30); as ocultas continuam fora |
 | RN25 | Remover um registro tira o item da página. Editar atualiza o item, sem levá-lo ao topo | Atende |
 
 ## Rastreabilidade
