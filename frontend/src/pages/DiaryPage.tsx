@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { useAuth } from "../auth";
+import DiaryTable, { monthLabel } from "../components/DiaryTable";
 import MediaCard from "../components/MediaCard";
+import RetroPage from "./RetroPage";
 import Polaroid from "../components/Polaroid";
 import Poster from "../components/Poster";
+import QuickRate from "../components/QuickRate";
 import SeenModal from "../components/SeenModal";
 import { StarsDisplay } from "../components/Stars";
 import TasteChartsView from "../components/TasteCharts";
@@ -16,18 +20,20 @@ import {
   notesOf,
   PERIODS,
   tasteCharts,
-  tasteOf,
   type DiaryFilter,
   type Period,
 } from "../taste";
 import type { DiaryEntry } from "../types";
-import { MEDIA_GRID, TAPE_COLORS, tabColor } from "../ui";
+import { DIARY_GRID, TAPE_COLORS, tabColor } from "../ui";
 import { usePageTitle } from "../usePageTitle";
+import { CountUp } from "../motion";
+
+type DiaryTab = "linha" | "gosto" | "retrospectiva";
 
 const RANKING_SIZE = 10;
+const FOLDED_START = 8; // quantos títulos de um grupo sem data aparecem antes de "Ver os N títulos"
 const LOVED_FROM = 3.5;
 const HATED_BELOW = 3; // quem só dá notas altas não vê títulos bons na lista dos que odiou
-const NOTE_TILT = [-3, 2, -1.5, 2.5, -2, 1.5];
 const INK = "text-[#2b211c]";
 const RED_INK = "text-[#b9452f]";
 
@@ -38,9 +44,9 @@ function Ranking({ title, entries, color }: { title: string; entries: DiaryEntry
       <h2 className={`font-display text-xl font-bold ${color}`}>{title}</h2>
       <ol className="mt-5 flex gap-5 overflow-x-auto px-1 pt-2 pb-3 md:grid md:grid-cols-5 md:overflow-visible xl:grid-cols-10">
         {entries.map((e, position) => (
-          <li key={e.id} className="group w-28 shrink-0 md:w-auto">
+          <li key={e.id} className="sticker-drop group w-28 shrink-0 md:w-auto" style={{ "--i": position } as CSSProperties}>
             <Link to={`/media/${e.media.id}`} className="block" title={e.media.title}>
-              <Polaroid position={position} caption={`nº ${position + 1}`}>
+              <Polaroid position={position} caption={`nº ${position + 1}`} album={e.media.type === "album"}>
                 <Poster media={e.media} compact rounded="rounded-[2px]" />
               </Polaroid>
             </Link>
@@ -57,77 +63,31 @@ function Ranking({ title, entries, color }: { title: string; entries: DiaryEntry
 
 /** Legenda da polaroide, como se fosse escrita à mão: "3 de nov." */
 function caption(entry: DiaryEntry): string {
-  if (!entry.consumed_at) return entry.from_onboarding ? "favorito ♥" : "sem data";
+  // Série que a pessoa ainda está vendo (RFF24)
+  if (entry.status === "watching") return entry.season ? `assistindo · T${entry.season}` : "assistindo";
+  // No grupo "Sem data", repetir "sem data" em cada polaroide só faz barulho
+  if (!entry.consumed_at) return entry.from_onboarding ? "favorito ♥" : "";
   return new Date(`${entry.consumed_at}T12:00:00`).toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
 }
 
-function monthLabel(entry: DiaryEntry): string {
-  if (!entry.consumed_at) return entry.from_onboarding ? "Meus primeiros favoritos" : "Sem data";
-  const label = new Date(`${entry.consumed_at}T12:00:00`).toLocaleDateString("pt-BR", {
-    month: "long",
-    year: "numeric",
-  });
-  return label.charAt(0).toUpperCase() + label.slice(1); // "Novembro de 2026"
-}
 
-/** Topo do diário: uma folha pautada com a frase do gosto e os números em post-its. */
-function TastePage({ entries }: { entries: DiaryEntry[] }) {
-  const taste = useMemo(() => tasteOf(entries), [entries]);
+/** Uma linha com os números do diário, embaixo do título. A frase do gosto e os post-its ficam no perfil. */
+function Summary({ entries }: { entries: DiaryEntry[] }) {
+  const { user } = useAuth();
   const notes = useMemo(() => notesOf(entries), [entries]);
   return (
-    <section className="paper relative mt-8 -rotate-[0.3deg] rounded-sm py-7 pr-6 pl-14 sm:pr-8 sm:pl-16">
-      <span aria-hidden className="tape -top-2.5 left-12 -rotate-6" style={{ background: TAPE_COLORS[0] }} />
-      <span aria-hidden className="tape -top-2.5 right-16 rotate-3" style={{ background: TAPE_COLORS[2] }} />
-      <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_auto]">
-        <div className={INK}>
-          {taste ? (
-            <>
-              <p className={`font-hand text-2xl leading-8 font-bold ${RED_INK}`}>Meu gosto em uma frase:</p>
-              <p className="mt-1 max-w-3xl font-display text-3xl leading-tight font-bold sm:text-4xl">
-                Sou do time <mark className="marker">{taste.highlight}</mark>
-                {taste.decade && (
-                  <>
-                    {" "}
-                    dos{" "}
-                    <mark className="marker" style={{ "--marker": "rgb(232 115 90 / 0.5)" } as CSSProperties}>
-                      {taste.decade}
-                    </mark>
-                  </>
-                )}
-                .
-              </p>
-              <ul className="mt-3 font-hand text-2xl leading-8 font-semibold opacity-85">
-                {taste.facts.map((fact) => (
-                  <li key={fact}>→ {fact}</li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <>
-              <p className={`font-hand text-2xl leading-8 font-bold ${RED_INK}`}>Querido diário,</p>
-              <p className="mt-1 font-display text-3xl leading-tight font-bold">Estou só começando.</p>
-              <p className="mt-3 font-hand text-2xl leading-8 font-semibold opacity-85">
-                Com {MIN_ENTRIES_FOR_TASTE} títulos, eu descubro aqui o meu gosto em uma frase.
-              </p>
-            </>
-          )}
-        </div>
-        <ul className="grid grid-cols-3 gap-3 sm:gap-4 lg:w-[27rem]">
-          {notes.map((note, i) => (
-            <li
-              key={note.label}
-              className="postit flex aspect-square flex-col justify-center px-2 py-3 text-center sm:px-3"
-              style={{ "--note": note.color, rotate: `${NOTE_TILT[i % NOTE_TILT.length]}deg` } as CSSProperties}
-            >
-              <span className="font-hand text-4xl leading-none font-bold sm:text-5xl">{note.value}</span>
-              <span className="mt-1 font-hand text-base leading-4 font-semibold sm:text-lg sm:leading-5">
-                {note.label}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
+    <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
+      {notes.slice(0, 3).map((note) => (
+        <span key={note.label}>
+          <strong className="font-display text-lg text-cream">
+            <CountUp value={note.value} />
+          </strong> {note.label}
+        </span>
+      ))}
+      <Link to={`/pessoas/${user?.id}`} className="font-semibold text-accent hover:underline">
+        Ver meu perfil →
+      </Link>
+    </p>
   );
 }
 
@@ -138,10 +98,28 @@ export default function DiaryPage() {
   const [error, setError] = useState<string | null>(null);
   const [period, setPeriod] = useState<Period>("always");
   const [filter, setFilter] = useState<DiaryFilter | null>(null);
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set()); // os grupos sem data que a pessoa abriu
+  // Polaroides (o caderno) ou tabela (como o diário do Letterboxd). A escolha fica neste navegador
+  const [view, setViewState] = useState<"fotos" | "tabela">(() => {
+    try {
+      return localStorage.getItem("tastory.diario.visao") === "tabela" ? "tabela" : "fotos";
+    } catch {
+      return "fotos";
+    }
+  });
+  const setView = (v: "fotos" | "tabela") => {
+    setViewState(v);
+    try {
+      localStorage.setItem("tastory.diario.visao", v);
+    } catch {
+      /* sem armazenamento: vale só nesta visita */
+    }
+  };
   const [params, setParams] = useSearchParams();
   const tabs = useRef<HTMLDivElement>(null);
-  const tab = params.get("aba") === "gosto" ? "gosto" : "linha";
-  usePageTitle(tab === "gosto" ? "Meu gosto" : "Meu diário");
+  const aba = params.get("aba");
+  const tab: DiaryTab = aba === "gosto" ? "gosto" : aba === "retrospectiva" ? "retrospectiva" : "linha";
+  usePageTitle(tab === "gosto" ? "Meu gosto" : tab === "retrospectiva" ? "Minha retrospectiva" : "Meu diário");
 
   const load = () =>
     api
@@ -183,8 +161,8 @@ export default function DiaryPage() {
     };
   }, [periodEntries]);
 
-  function openTab(key: "linha" | "gosto") {
-    setParams(key === "gosto" ? { aba: "gosto" } : {}, { replace: true });
+  function openTab(key: DiaryTab) {
+    setParams(key === "linha" ? {} : { aba: key }, { replace: true });
   }
 
   /** Clicar em um gráfico mostra esses títulos na linha do tempo. */
@@ -215,19 +193,20 @@ export default function DiaryPage() {
           </p>
         </section>
       )}
-      {!!entries?.length && <TastePage entries={entries} />}
+      {!!entries?.length && <Summary entries={entries} />}
 
       {!!entries?.length && (
         <div
           ref={tabs}
           role="tablist"
           aria-label="O que ver no diário"
-          className="mt-10 flex scroll-mt-28 gap-1 border-b border-line"
+          className="mt-10 flex scroll-mt-28 gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]"
         >
           {(
             [
               ["linha", "Linha do tempo"],
-              ["gosto", "Meu gosto"],
+              ["gosto", "Em números"],
+              ["retrospectiva", "Retrospectiva"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -235,12 +214,18 @@ export default function DiaryPage() {
               role="tab"
               aria-selected={tab === key}
               onClick={() => openTab(key)}
-              className="nb-tab"
-              style={tabColor(key === "linha" ? 0 : 2)}
+              className="nb-tab shrink-0"
+              style={tabColor(key === "linha" ? 0 : key === "gosto" ? 2 : 1)}
             >
               {label}
             </button>
           ))}
+        </div>
+      )}
+
+      {tab === "retrospectiva" && (
+        <div role="tabpanel" className="mt-6">
+          <RetroPage embedded />
         </div>
       )}
 
@@ -258,6 +243,12 @@ export default function DiaryPage() {
               </button>
             ))}
             <span className="ml-1 text-xs text-muted">Toque numa barra para ver esses títulos na linha do tempo.</span>
+            <Link to="/meu-gosto" className="btn-ghost ml-auto px-4 py-1.5 text-sm">
+              Corrigir meu gosto
+            </Link>
+            <button className="btn-ghost px-4 py-1.5 text-sm" onClick={() => openTab("retrospectiva")}>
+              Ver minha retrospectiva
+            </button>
           </div>
 
           {periodEntries.length === 0 ? (
@@ -295,14 +286,41 @@ export default function DiaryPage() {
             </button>
           </div>
         )}
-        <div className="mt-8 space-y-10">
-          {groups.map(([label, list]) => (
+        <div className="mt-6 flex justify-end">
+          <div role="group" aria-label="Como ver o diário" className="inline-flex rounded-full border border-line bg-bg/40 p-0.5">
+            {(
+              [
+                ["fotos", "Polaroides"],
+                ["tabela", "Tabela"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                aria-pressed={view === key}
+                onClick={() => setView(key)}
+                className={`cursor-pointer rounded-full px-3 py-0.5 text-sm transition ${
+                  view === key ? "bg-accent font-bold text-bg" : "text-stone-300 hover:text-cream"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {view === "tabela" && <DiaryTable groups={groups} onEdit={setEditing} />}
+        <div className={`mt-4 space-y-10 ${view === "tabela" ? "hidden" : ""}`}>
+          {groups.map(([label, list]) => {
+            // Os grupos sem data (os favoritos do começo e o que foi registrado sem dia) não contam uma história no
+            // tempo e costumam ser grandes: ficam recolhidos, com o botão para abrir
+            const foldable = label === "Meus primeiros favoritos" || label === "Sem data";
+            const folded = foldable && !openGroups.has(label) && list.length > FOLDED_START;
+            return (
             <section key={label}>
               <h2 className="inline-block rounded-t-xl border border-b-0 border-line/60 bg-surface px-4 py-1.5 text-sm font-bold text-accent">
-                {label}
+                {label} <span className="ml-1 text-xs font-normal text-muted">{list.length}</span>
               </h2>
-              <div className={`${MEDIA_GRID} border-t border-line/60 pt-6`}>
-                {list.map((e, position) => (
+              <div className={`${DIARY_GRID} border-t border-line/60 pt-6`}>
+                {(folded ? list.slice(0, FOLDED_START) : list).map((e, position) => (
                   <MediaCard
                     key={e.id}
                     media={e.media}
@@ -330,7 +348,11 @@ export default function DiaryPage() {
                     }
                   >
                     <div className="mt-1">
-                      <StarsDisplay value={e.rating} size={13} />
+                      {e.rating != null ? (
+                        <StarsDisplay value={e.rating} size={13} />
+                      ) : (
+                        <QuickRate entryId={e.id} title={e.media.title} size={16} />
+                      )}
                     </div>
                     {e.review && (
                       <p className="ruled mt-1 line-clamp-2 font-hand text-lg text-stone-200" title={e.review}>
@@ -341,8 +363,14 @@ export default function DiaryPage() {
                   </MediaCard>
                 ))}
               </div>
+              {folded && (
+                <button className="btn-ghost mt-4 px-4 py-1.5 text-sm" onClick={() => setOpenGroups(new Set(openGroups).add(label))}>
+                  Ver os {list.length} títulos
+                </button>
+              )}
             </section>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -352,9 +380,11 @@ export default function DiaryPage() {
           initialRating={editing.rating}
           initialReview={editing.review ?? ""}
           initialDate={editing.consumed_at}
+          initialSpoiler={editing.spoiler ?? false}
+          withSpoiler
           onClose={() => setEditing(null)}
-          onConfirm={async (rating, review, date) => {
-            await api.updateDiary(editing.id, { rating, review, consumed_at: date });
+          onConfirm={async (rating, review, date, spoiler) => {
+            await api.updateDiary(editing.id, { rating, review, consumed_at: date, spoiler });
             setEditing(null);
             diaryChanged();
           }}

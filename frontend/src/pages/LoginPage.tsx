@@ -26,7 +26,7 @@ export default function LoginPage() {
     setBusy(true);
     try {
       if (mode === "login") await login(email, password);
-      else await register(name, email, password);
+      else await register(name, email, password, false); // sem A/B na entrega final (D29)
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -43,13 +43,14 @@ export default function LoginPage() {
   const hand = "block font-hand text-xl leading-6 font-bold";
   return (
     // Fundo escuro, como a apresentação: o diário de exemplo de um lado e a folha do login do outro
-    <div className="mx-auto flex min-h-screen max-w-[1680px] items-center justify-center gap-16 px-4 py-10 sm:px-6 lg:px-10">
+    <main className="mx-auto flex min-h-screen max-w-[1680px] items-center justify-center gap-16 px-4 py-10 sm:px-6 lg:px-10">
+      <h1 className="sr-only">{mode === "login" ? "Entrar no Tastory" : "Criar conta no Tastory"}</h1>
       <div className="hidden max-w-2xl flex-1 lg:block">
         <p className="font-hand text-3xl font-bold text-accent">Querido diário,</p>
         <p className="mb-8 font-display text-4xl leading-tight font-bold">
           hoje eu vi um filme e quero <span className="text-accent">guardar</span> o que senti.
         </p>
-        <PolaroidCollage count={4}>
+        <PolaroidCollage count={4} withAlbum>
           <span className="absolute right-[2%] bottom-[14%] z-10 rotate-[-10deg] rounded-xl border-4 border-accent px-4 py-1 font-display text-3xl font-bold text-accent">
             Visto!
           </span>
@@ -126,10 +127,19 @@ export default function LoginPage() {
                 />
               </label>
               {mode === "register" && (
-                <ul className="font-hand text-lg leading-6 font-semibold opacity-80">
-                  <li>→ A senha precisa ter pelo menos 6 caracteres.</li>
-                  <li>→ O que você marcar como Já vi aparece na Comunidade, para quem tem conta.</li>
-                </ul>
+                <>
+                  <ul className="font-hand text-lg leading-6 font-semibold opacity-80">
+                    <li>→ A senha precisa ter pelo menos 6 caracteres.</li>
+                    <li>→ O que você marcar como Já vi aparece na Comunidade. Em Minha conta, você escolhe quem vê.</li>
+                  </ul>
+                  <p className="text-xs leading-5 opacity-80">
+                    Ao criar a conta, você concorda com a{" "}
+                    <Link to="/privacidade" target="_blank" className="underline hover:text-[#b9452f]">
+                      política de privacidade
+                    </Link>
+                    .
+                  </p>
+                </>
               )}
               {error && <p className="text-sm font-semibold text-[#b42318]">{error}</p>}
               <button className="btn-primary w-full" disabled={busy}>
@@ -157,6 +167,6 @@ export default function LoginPage() {
           </Link>
         </p>
       </div>
-    </div>
+    </main>
   );
 }
