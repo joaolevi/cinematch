@@ -1,6 +1,6 @@
 # Arquitetura e sistema final
 
-> **Versão 6, 01/12/2026.** Revisão para a versão final: as decisões D28 e D29, o que não se cumpriu da D22 e da D24, as migrações 0003 a 0010 e [o sistema na versão final](#o-sistema-na-versão-final). A versão 5, de 10/11/2026, teve validação técnica de Bárbara (IA) e Levi (TL) e aprovação de Sophia (GP).
+> **Versão 6, 01/12/2026.** Revisão para a versão final: as decisões D28 e D29, o que não se cumpriu da D22 e da D24, as migrações 0003 a 0010 e [o sistema na versão final](#o-sistema-na-versão-final). Aprovação: Sophia (GP), 01/12/2026. A versão 5, de 10/11/2026, teve validação técnica de Bárbara (IA) e Levi (TL) e aprovação de Sophia (GP).
 > Este documento trata do sistema final, com filmes, séries e música. O MVP, entregue em 10/11/2026, está em [MVP.md](../gestao/MVP.md).
 
 ## Decisões
