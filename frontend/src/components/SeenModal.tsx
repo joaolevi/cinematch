@@ -17,8 +17,6 @@ export default function SeenModal({
   initialRating = null,
   initialReview = "",
   initialDate = null,
-  initialSpoiler = false,
-  withSpoiler = false,
   onClose,
   onConfirm,
   onDelete,
@@ -27,18 +25,14 @@ export default function SeenModal({
   initialRating?: number | null;
   initialReview?: string;
   initialDate?: string | null;
-  initialSpoiler?: boolean;
-  /** Mostra "Tem spoiler" quando há resenha: nas telas que guardam essa marca */
-  withSpoiler?: boolean;
   onClose: () => void;
-  onConfirm: (rating: number | null, review: string, consumedAt: string | null, spoiler: boolean) => Promise<void> | void;
+  onConfirm: (rating: number | null, review: string, consumedAt: string | null) => Promise<void> | void;
   /** Só na edição: tira o título do diário */
   onDelete?: () => Promise<void> | void;
 }) {
   const [rating, setRating] = useState<number | null>(initialRating);
   const [review, setReview] = useState(initialReview);
   const [date, setDate] = useState(initialDate ?? "");
-  const [spoiler, setSpoiler] = useState(initialSpoiler);
   const [saving, setSaving] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useFocusTrap(box);
@@ -64,9 +58,7 @@ export default function SeenModal({
       >
         <span aria-hidden className="tape -top-2 left-1/2 -translate-x-1/2 rotate-2" style={{ background: TAPE_COLORS[0] }} />
         <CloseButton onClick={onClose} />
-        <p className="font-hand text-2xl leading-none font-bold text-[#b9452f]">
-          Querido diário, eu {media.type === "album" ? "ouvi" : "vi"}:
-        </p>
+        <p className="font-hand text-2xl leading-none font-bold text-[#b9452f]">Querido diário, eu vi:</p>
         <h2 className="mt-1 font-display text-2xl font-bold">{media.title}</h2>
 
         <label className="mt-5 block text-sm font-medium">Minha nota (opcional)</label>
@@ -75,7 +67,7 @@ export default function SeenModal({
         </div>
 
         <label className="mt-5 block text-sm font-medium" htmlFor="seen-date">
-          Quando eu {media.type === "album" ? "ouvi" : "vi"}? (opcional)
+          Quando eu vi? (opcional)
         </label>
         <div className="mt-2 flex items-center gap-3">
           {QUICK_DATES.map(({ label, daysAgo }) => {
@@ -114,12 +106,6 @@ export default function SeenModal({
           maxLength={2000}
           onChange={(e) => setReview(e.target.value)}
         />
-        {withSpoiler && review.trim() && (
-          <label className="mt-2 flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={spoiler} onChange={(e) => setSpoiler(e.target.checked)} className="h-4 w-4 accent-[#b9452f]" />
-            Minha resenha conta o que acontece (tem spoiler)
-          </label>
-        )}
 
         <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
           {onDelete && (
@@ -139,7 +125,7 @@ export default function SeenModal({
             onClick={async () => {
               setSaving(true);
               try {
-                await onConfirm(rating, review, date || null, spoiler && !!review.trim());
+                await onConfirm(rating, review, date || null);
               } finally {
                 setSaving(false);
               }

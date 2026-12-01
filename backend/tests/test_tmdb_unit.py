@@ -220,30 +220,3 @@ def test_enrich_merges_mock_title_already_in_tmdb_with_another_name(db):
 def test_admin_enrich_route(client, admin_headers, fake_admin_provider):
     r = client.post("/admin/tmdb/enrich", headers=admin_headers)
     assert r.status_code == 200 and r.json()["enriched"] == 1
-
-
-def test_enriquecer_ignora_albuns(db):
-    """Os álbuns vêm do MusicBrainz e não têm tipo no TMDB: completar pôsteres não pode tropeçar neles."""
-    db.add(Media(type="album", source="musicbrainz", external_id="album-x", title="Construção", year=1971,
-                 overview="", genres=["MPB"], tags=[], creators=["Chico Buarque"], popularity=50, poster_url=None))
-    db.commit()
-    enrich_catalog(db, make_provider())  # antes, KeyError: 'album'
-    album = db.query(Media).filter_by(external_id="album-x").one()
-    assert album.source == "musicbrainz" and album.poster_url is None
-
-
-def test_duracao_do_filme_e_do_episodio():
-    from app.services.tmdb import runtime_of
-
-    assert runtime_of({"runtime": 169}, "movie") == 169
-    assert runtime_of({"runtime": 0}, "movie") is None
-    assert runtime_of({"episode_run_time": [47]}, "tv") == 47
-    assert runtime_of({"episode_run_time": [], "last_episode_to_air": {"runtime": 52}}, "tv") == 52
-    assert runtime_of({}, "tv") is None
-
-
-def test_imagem_larga_do_titulo_vem_do_tmdb():
-    provider = make_provider()
-    t = provider._from_item({"id": 7, "title": "Filme", "backdrop_path": "/cena.jpg", "genre_ids": []}, "movie")
-    assert t["backdrop_url"] == "https://image.tmdb.org/t/p/w1280/cena.jpg"
-    assert provider._from_item({"id": 8, "title": "Sem cena", "genre_ids": []}, "movie")["backdrop_url"] is None

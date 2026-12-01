@@ -5,38 +5,31 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from .. import crud
 from ..auth import require_admin
 from ..config import settings
 from ..db import get_db
-from ..models import DiaryEntry, Media, RecEvent, ReviewComment, ReviewReport, User
+from ..models import DiaryEntry, Media, RecEvent, User
 from ..schemas import (
-    AdminReportOut,
-    ReportDecisionIn,
-    AdminCommentOut,
     AdminReviewOut,
-    AlbumImportIn,
-    AlbumImportOut,
     AdminUserOut,
     AdminUsersOut,
     ExternalTitleOut,
     MediaIn,
     MediaOut,
+    MediaType,
     MediaUpdate,
     MetricsOut,
     ReviewModerationIn,
     SyncOut,
     TmdbImportIn,
     TmdbImportOut,
-    VideoType,
 )
 from ..services.catalog import MockCatalogProvider, sync_catalog, title_key
-from ..services.tmdb import TmdbCatalogProvider, TmdbError, enrich_catalog
-from ..services.importing import import_album, import_tmdb
+from ..services.tmdb import StaticProvider, TmdbCatalogProvider, TmdbError, enrich_catalog
 from ..services.metrics import acceptance_metrics
-from ..services.musicbrainz import MusicBrainzClient, MusicBrainzError
 
 router = APIRouter(prefix="/admin", tags=["administração"], dependencies=[Depends(require_admin)])
 
@@ -124,7 +117,7 @@ def tmdb_enrich(db: Session = Depends(get_db)):
 @router.get("/tmdb/search", response_model=list[ExternalTitleOut])
 def tmdb_search(
     q: str = Query(min_length=1),
-    type: VideoType | None = None,
+    type: MediaType | None = None,
     db: Session = Depends(get_db),
 ):
     """Busca títulos no TMDB para o admin escolher o que importar."""
@@ -156,50 +149,16 @@ def tmdb_import(data: TmdbImportIn, db: Session = Depends(get_db)):
     """Importa (ou atualiza) um título específico do TMDB pelo ID."""
     tmdb = tmdb_provider()
     try:
-        media, result = import_tmdb(db, tmdb, data.type, data.tmdb_id)
+        title = tmdb.get_title(data.type, data.tmdb_id)
     except TmdbError as e:
         raise HTTPException(status_code=e.status_code, detail=str(e))
     finally:
         tmdb.close()
+    result = sync_catalog(db, StaticProvider([title]), source="tmdb")
+    media = db.scalar(
+        select(Media).where(Media.source == "tmdb", Media.external_id == title["external_id"])
+    )
     return TmdbImportOut(media=MediaOut.model_validate(media), result=SyncOut(**result))
-
-
-def musicbrainz_client() -> MusicBrainzClient:
-    return MusicBrainzClient()
-
-
-@router.get("/musicbrainz/search", response_model=list[ExternalTitleOut])
-def musicbrainz_search(q: str = Query(min_length=1), db: Session = Depends(get_db)):
-    """Busca álbuns no MusicBrainz para o admin escolher o que importar.
-
-    Aceita a sintaxe de busca do MusicBrainz, como `releasegroup:"Construção" AND artist:"Chico Buarque"`.
-    `media_id` vem preenchido se o álbum já está no catálogo.
-    """
-    mb = musicbrainz_client()
-    try:
-        results = mb.search(q)
-    except MusicBrainzError as e:
-        raise HTTPException(status_code=e.status_code, detail=str(e))
-    finally:
-        mb.close()
-    known = {m.external_id: m.id for m in db.scalars(select(Media).where(Media.source == "musicbrainz"))}
-    return [ExternalTitleOut(**r, media_id=known.get(r["external_id"])) for r in results]
-
-
-@router.post("/musicbrainz/import", response_model=AlbumImportOut, status_code=201)
-def musicbrainz_import(data: AlbumImportIn, db: Session = Depends(get_db)):
-    """Importa (ou atualiza) um álbum do MusicBrainz pelo ID, com capa, gêneros, duração, idioma e links.
-
-    Faz de três a cinco consultas ao MusicBrainz, que aceita uma por segundo: leva alguns segundos.
-    """
-    mb = musicbrainz_client()
-    try:
-        media, result = import_album(db, mb, data.mbid)
-    except MusicBrainzError as e:
-        raise HTTPException(status_code=e.status_code, detail=str(e))
-    finally:
-        mb.close()
-    return AlbumImportOut(media=MediaOut.model_validate(media), result=SyncOut(**result))
 
 
 # ---------- Moderação ----------
@@ -251,92 +210,6 @@ def moderate_review(entry_id: int, data: ReviewModerationIn, db: Session = Depen
         review_hidden=e.review_hidden,
         created_at=e.created_at,
     )
-
-
-@router.get("/reports", response_model=list[AdminReportOut])
-def list_reports(db: Session = Depends(get_db)):
-    """As resenhas com denúncias abertas, da mais denunciada para a menos, com os motivos e os detalhes."""
-    rows = db.scalars(
-        select(ReviewReport)
-        .where(ReviewReport.resolved.is_(False))
-        .options(selectinload(ReviewReport.entry).selectinload(DiaryEntry.user),
-                 selectinload(ReviewReport.entry).selectinload(DiaryEntry.media))
-    )
-    by_entry: dict[int, list[ReviewReport]] = {}
-    for r in rows:
-        by_entry.setdefault(r.entry_id, []).append(r)
-    out = []
-    for reports in by_entry.values():
-        e = reports[0].entry
-        reasons: dict[str, int] = {}
-        for r in reports:
-            reasons[r.reason] = reasons.get(r.reason, 0) + 1
-        out.append(AdminReportOut(
-            entry_id=e.id, media_id=e.media_id, media_title=e.media.title, user_name=e.user.name,
-            review=e.review or "", spoiler=bool(e.spoiler), review_hidden=e.review_hidden, reports=len(reports),
-            reasons=reasons, notes=[r.note for r in reports if r.note], last_at=max(r.created_at for r in reports),
-        ))
-    return sorted(out, key=lambda r: (-r.reports, r.last_at), reverse=False)
-
-
-@router.patch("/reports/{entry_id}", status_code=204)
-def decide_report(entry_id: int, data: ReportDecisionIn, db: Session = Depends(get_db)):
-    """Decidir as denúncias de uma resenha: esconder como spoiler, mostrar de novo (não é spoiler), ocultar a
-    resenha ou descartar as denúncias. Em todos os casos, as denúncias abertas são encerradas."""
-    e = db.get(DiaryEntry, entry_id)
-    if e is None or not e.review:
-        raise HTTPException(status_code=404, detail="Resenha não encontrada")
-    if data.action == "spoiler":
-        e.spoiler = True
-    elif data.action == "not_spoiler":
-        e.spoiler = False
-    elif data.action == "hide":
-        e.review_hidden = True
-    for r in db.scalars(select(ReviewReport).where(ReviewReport.entry_id == entry_id, ReviewReport.resolved.is_(False))):
-        r.resolved = True
-    db.commit()
-    return Response(status_code=204)
-
-
-def admin_comment(c: ReviewComment) -> AdminCommentOut:
-    return AdminCommentOut(
-        id=c.id, user_name=c.user.name, user_email=c.user.email, entry_id=c.entry_id,
-        review_author=c.entry.user.name, media_title=c.entry.media.title, text=c.text, hidden=c.hidden,
-        created_at=c.created_at,
-    )
-
-
-@router.get("/comments", response_model=list[AdminCommentOut])
-def list_comments(
-    hidden: bool | None = None,
-    limit: int = Query(default=100, ge=1, le=500),
-    db: Session = Depends(get_db),
-):
-    """Os comentários nas resenhas (RFF30), do mais novo ao mais antigo, para moderar."""
-    q = (
-        select(ReviewComment)
-        .options(
-            selectinload(ReviewComment.user),
-            selectinload(ReviewComment.entry).selectinload(DiaryEntry.user),
-            selectinload(ReviewComment.entry).selectinload(DiaryEntry.media),
-        )
-        .order_by(ReviewComment.created_at.desc(), ReviewComment.id.desc())
-        .limit(limit)
-    )
-    if hidden is not None:
-        q = q.where(ReviewComment.hidden.is_(hidden))
-    return [admin_comment(c) for c in db.scalars(q)]
-
-
-@router.patch("/comments/{comment_id}", response_model=AdminCommentOut)
-def moderate_comment(comment_id: int, data: ReviewModerationIn, db: Session = Depends(get_db)):
-    """Ocultar ou mostrar de novo um comentário. Oculto, ele some da resenha e da contagem."""
-    c = db.get(ReviewComment, comment_id)
-    if c is None:
-        raise HTTPException(status_code=404, detail="Comentário não encontrado")
-    c.hidden = data.hidden
-    db.commit()
-    return admin_comment(c)
 
 
 # ---------- Usuários ----------

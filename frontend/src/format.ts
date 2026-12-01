@@ -27,60 +27,14 @@ export function timeAgo(isoDate: string): string {
 
 const COLORS = ["#f2b33d", "#e8735a", "#7fa58b", "#e59bb0", "#8fb3c9", "#b39ddb", "#c9b27c"];
 
-/** Cada tipo de mídia tem sua cor; os álbuns, em sálvia. */
-// As cores vêm do tema (index.css): no papel elas escurecem sozinhas
+/** Cada tipo de mídia tem sua cor. Os álbuns entram em sálvia, quando chegarem. */
 export const MEDIA_STYLE = {
-  movie: { label: "Filme", color: "var(--color-movie)" },
-  series: { label: "Série", color: "var(--color-series)" },
-  album: { label: "Álbum", color: "var(--color-album)" },
+  movie: { label: "Filme", color: "#e8735a" },
+  series: { label: "Série", color: "#f2b33d" },
 } as const;
-
-/** Os verbos de cada mídia: um álbum se ouve; filmes e séries se veem. */
-export function verbs(type: keyof typeof MEDIA_STYLE) {
-  const album = type === "album";
-  return {
-    seen: album ? "Já ouvi" : "Já vi",
-    want: album ? "Quero ouvir" : "Quero ver",
-    seenOn: album ? "Você ouviu em" : "Você viu em",
-    seenAlready: album ? "Você já ouviu este álbum" : "Você já viu este título",
-  };
-}
-
-/** Nome de cada serviço de música, na ordem em que a API manda. */
-export const SERVICE_LABEL: Record<string, string> = {
-  spotify: "Spotify",
-  deezer: "Deezer",
-  apple_music: "Apple Music",
-  youtube_music: "YouTube Music",
-  youtube: "YouTube",
-  tidal: "Tidal",
-  bandcamp: "Bandcamp",
-  soundcloud: "SoundCloud",
-};
 
 /** Cada gênero ou pessoa tem sempre a mesma cor. */
 export function colorFor(text: string): string {
   const sum = [...text].reduce((total, char) => total + char.charCodeAt(0), 0);
   return COLORS[sum % COLORS.length];
 }
-
-/** "1h30", "2h", "45 min". */
-/** "3:05": a duração de uma faixa. */
-export function formatSeconds(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
-export function formatMinutes(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`;
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return m ? `${h}h${String(m).padStart(2, "0")}` : `${h}h`;
-}
-
-/** Busca do álbum em cada serviço, para quando o disco não tem link próprio. */
-export const SEARCH_URL: Record<string, (q: string) => string> = {
-  spotify: (q) => `https://open.spotify.com/search/${q}`,
-  deezer: (q) => `https://www.deezer.com/search/${q}`,
-  youtube_music: (q) => `https://music.youtube.com/search?q=${q}`,
-  apple_music: (q) => `https://music.apple.com/br/search?term=${q}`,
-};
