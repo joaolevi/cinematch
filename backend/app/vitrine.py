@@ -349,19 +349,24 @@ def _lists(db: Session, user: User, person: Person, entries: dict[str, DiaryEntr
     user.pinned = pinned[:5]
 
 
-def _challenge(db: Session, user: User, done: int = 2) -> int:
-    """Registra títulos do tema do mês, para o desafio aparecer pela metade (dois de três)."""
+def _challenge(db: Session, person: Person, user: User, done: int = 2) -> int:
+    """Registra títulos do tema do mês, para o desafio aparecer pela metade (dois de três). Usa só os títulos que não
+    estão no diário de exemplo da pessoa: o desafio conta o que foi registrado no mês, e um título do diário de exemplo,
+    registrado dias antes, poderia cair fora do mês e deixar o desafio vazio. Rodar de novo não repete nada."""
     theme = current_theme()
     if theme is None:
         return 0
     found, _ = _theme_media(db, theme)
+    planned = {(log.type, log.title) for log in person.diary}  # como o diário de exemplo acha os títulos (_media)
     count = 0
-    for i, media in enumerate(found[:done]):
+    for media in (m for m in found if (m.type, m.title) not in planned):
+        if count == done:
+            break
         existing = db.scalar(select(DiaryEntry).where(DiaryEntry.user_id == user.id, DiaryEntry.media_id == media.id))
-        entry = crud.upsert_diary(db, user, media.id, rating=5 if media.type == "album" else 4.5,
-                                  consumed_at=date.today())
         if existing is None:
-            entry.created_at = datetime.now(timezone.utc) - timedelta(hours=3 + i)
+            entry = crud.upsert_diary(db, user, media.id, rating=5 if media.type == "album" else 4.5,
+                                      consumed_at=date.today())
+            entry.created_at = datetime.now(timezone.utc) - timedelta(hours=3 + count)
         count += 1
     return count
 
@@ -385,7 +390,7 @@ def build_vitrine(db: Session) -> dict:
     for person in everyone:
         _lists(db, users[person.slug], person, entries[person.slug])
 
-    challenge = _challenge(db, users["visitante"])
+    challenge = _challenge(db, VISITANTE, users["visitante"])
 
     dark = _media(db, "Dark", S)
     episodes = 0
