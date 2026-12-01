@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select, update
 
-from app.models import Follow, RecEvent, User
+from app.models import Follow, Invite, Notification, RecEvent, Suggestion, User
 from app.services import login_guard
 
 from .conftest import ADMIN_EMAIL, ADMIN_PASSWORD, auth_headers, media_id_by_title, register, see_feed
@@ -23,6 +23,29 @@ def test_exporta_os_proprios_dados_sem_a_senha(client, user_headers):
     assert "password" not in str(data["account"]) and "password_hash" not in str(data)
     assert data["diary"][0]["media"]["title"] == "Matrix" and data["diary"][0]["review"] == "clássico"
     assert any(lst["is_watchlist"] for lst in data["lists"])
+
+
+def test_exporta_bilhetinhos_convites_avisos_e_favoritos(client, user_headers, db):
+    """O que entrou no fim da entrega também sai na exportação (RFF06, RNFF08)."""
+    mid = media_id_by_title(client, user_headers, "Matrix")
+    client.post("/diary", json={"media_id": mid, "rating": 5, "review": "o final!", "spoiler": True}, headers=user_headers)
+    client.put("/me/favorites", json={"media_ids": [mid]}, headers=user_headers)
+    outra = register(client, "Outra", "outra@teste.com")
+    my_id, other_id = me(client, user_headers)["id"], me(client, outra)["id"]
+    db.add_all([
+        Suggestion(from_id=other_id, to_id=my_id, media_id=mid, note="vê esse"),
+        Invite(from_id=my_id, to_id=other_id, media_id=mid, note="sábado?"),
+        Notification(user_id=my_id, kind="indicou", actor_id=other_id, media_id=mid, text="vê esse"),
+    ])
+    db.commit()
+
+    data = client.get("/me/export", headers=user_headers).json()
+    assert [f["title"] for f in data["account"]["favorites"]] == ["Matrix"] and data["account"]["photo"] is None
+    assert data["diary"][0]["spoiler"] is True and data["diary"][0]["status"] == "seen"
+    assert data["suggestions"] == [{"media": data["diary"][0]["media"], "from": "Outra", "to": "Fulano", "mine": False,
+                                    "note": "vê esse", "created_at": data["suggestions"][0]["created_at"]}]
+    assert data["invites"][0]["mine"] and data["invites"][0]["to"] == "Outra" and data["invites"][0]["status"] == "pending"
+    assert data["notifications"][0]["kind"] == "indicou" and data["notifications"][0]["actor"] == "Outra"
 
 
 def test_exclui_a_propria_conta_com_a_senha(client, user_headers, db):

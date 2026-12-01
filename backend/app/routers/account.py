@@ -6,6 +6,7 @@ import base64
 import binascii
 import re
 import secrets
+import base64
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -20,10 +21,14 @@ from ..models import (
     Dismissed,
     EpisodeEntry,
     Follow,
+    Invite,
     Media,
+    Notification,
     RecEvent,
     ReviewComment,
     ReviewLike,
+    ReviewReport,
+    Suggestion,
     TasteAdjustment,
     User,
     ListItem,
@@ -189,6 +194,12 @@ def export_my_data(db: Session = Depends(get_db), user: User = Depends(get_curre
             "ab_group": user.ab_group,
             "in_experiments": user.in_experiments,
             "services": user.services,
+            "favorites": [_title(titles[mid]) for mid in user.pinned or [] if mid in titles],
+            # A foto de perfil, como ela foi guardada (256 x 256), num endereço de dados que abre no navegador
+            "photo": (
+                f"data:{user.avatar.content_type};base64,{base64.b64encode(user.avatar.image).decode()}"
+                if user.avatar else None
+            ),
         },
         "preferences": {
             "genres": list(db.scalars(select(UserPreference.genre).where(UserPreference.user_id == user.id))),
@@ -199,6 +210,10 @@ def export_my_data(db: Session = Depends(get_db), user: User = Depends(get_curre
                 "media": _title(e.media),
                 "rating": e.rating,
                 "review": e.review,
+                "spoiler": e.spoiler,
+                "status": e.status,
+                "season": e.season,
+                "excluded": e.excluded,
                 "consumed_at": e.consumed_at,
                 "created_at": e.created_at,
                 "from_onboarding": e.from_onboarding,
@@ -239,6 +254,36 @@ def export_my_data(db: Session = Depends(get_db), user: User = Depends(get_curre
             for kind, value in db.execute(
                 select(TasteAdjustment.kind, TasteAdjustment.value).where(TasteAdjustment.user_id == user.id)
             )
+        ],
+        "review_reports": [
+            {"media": _title(e.media), "reason": r.reason, "note": r.note, "created_at": r.created_at}
+            for r, e in db.execute(
+                select(ReviewReport, DiaryEntry).join(DiaryEntry, ReviewReport.entry_id == DiaryEntry.id)
+                .where(ReviewReport.user_id == user.id)
+            )
+        ],
+        # Bilhetinhos que a pessoa mandou e recebeu
+        "suggestions": [
+            {"media": _title(titles[s.media_id]), "from": names.get(s.from_id), "to": names.get(s.to_id),
+             "mine": s.from_id == user.id, "note": s.note, "created_at": s.created_at}
+            for s in db.scalars(
+                select(Suggestion).where((Suggestion.from_id == user.id) | (Suggestion.to_id == user.id))
+                .order_by(Suggestion.created_at)
+            )
+        ],
+        # Convites para ver ou ouvir junto (Bora juntos?), mandados e recebidos
+        "invites": [
+            {"media": _title(titles[i.media_id]), "from": names.get(i.from_id), "to": names.get(i.to_id),
+             "mine": i.from_id == user.id, "day": i.day, "note": i.note, "status": i.status,
+             "created_at": i.created_at}
+            for i in db.scalars(
+                select(Invite).where((Invite.from_id == user.id) | (Invite.to_id == user.id)).order_by(Invite.created_at)
+            )
+        ],
+        "notifications": [
+            {"kind": n.kind, "actor": names.get(n.actor_id), "media": _title(titles[n.media_id]) if n.media_id in titles
+             else None, "text": n.text, "read": n.read, "created_at": n.created_at}
+            for n in db.scalars(select(Notification).where(Notification.user_id == user.id).order_by(Notification.created_at))
         ],
         # O que a pessoa viu e fez nas sugestões: a base da taxa de aceitação
         "recommendation_events": [
