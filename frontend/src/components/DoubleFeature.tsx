@@ -5,7 +5,7 @@ import type { Pair } from "../types";
 import Poster from "./Poster";
 import { useInView } from "../motion";
 
-/** Sessão dupla (RFF27): um filme ou série para ver e um disco para ouvir depois, lado a lado, com a ponte que os liga. */
+/** Dobradinha (RFF27): um filme ou série para ver e um disco para ouvir depois, lado a lado, com a ponte que os liga. */
 export default function DoubleFeature({ pairs, onSaved }: { pairs: Pair[]; onSaved: (pair: Pair) => void }) {
   const [busy, setBusy] = useState<number | null>(null);
   const [ref, seen] = useInView<HTMLDivElement>(); // o disco desce da capa quando os cartões aparecem

@@ -43,7 +43,7 @@ mão (a busca automática tinha pegado a trilha de uma continuação, uma colet�
 fica no endereço da página do álbum no MusicBrainz, em `/release-group/...`) e rode de novo:
 
 ```bash
-cd backend && ../.venv/bin/python -m scripts.import_albums   # uns 10 minutos: o MusicBrainz aceita uma consulta por segundo
+cd backend && ../.venv/bin/python -m scripts.import_albums   # uns 12 minutos: o MusicBrainz aceita uma consulta por segundo
 ```
 
 Os dados do MusicBrainz e do ListenBrainz são CC0. As capas não ficam no repositório: o catálogo guarda só o endereço

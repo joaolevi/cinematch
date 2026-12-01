@@ -1,10 +1,11 @@
 # Guia para o deploy
 
-> **Versão 4, 01/12/2026.** Revisão para a versão final: todos os atalhos de carga do `Makefile` e o banco na migração 0010. Responsável: Vinicius. Parte do [MVP](../gestao/MVP.md). Os requisitos estão em [nao-funcionais.md](../requisitos/nao-funcionais.md) (RNF11 a RNF19).
+> **Versão 4, 01/12/2026.** Revisão para a versão final: o servidor nas entregas e depois delas, todos os atalhos de carga do `Makefile` e o banco na migração 0010. Responsável: Vinicius. Parte do [MVP](../gestao/MVP.md). Os requisitos estão em [nao-funcionais.md](../requisitos/nao-funcionais.md) (RNF11 a RNF19).
 
-O sistema está publicado no servidor do Vinicius, sem custo (decisão D12), com o arquivo `docker-compose.prod.yml`. Foi
-o sistema usado na apresentação de 10/11/2026. Por enquanto, o acesso está liberado só para um IP: falta abrir a URL
-pública (seção 4) e carregar o MovieLens (seção 3).
+Nas duas entregas, o MVP em 10/11/2026 e a versão final em 26/11/2026, o sistema estava publicado no servidor do
+Vinicius, sem custo (decisão D12), com o arquivo `docker-compose.prod.yml`. O servidor é de uma pessoa da equipe e pode
+não estar mais no ar depois da entrega. Para ver o sistema a qualquer momento, rode-o localmente, como no
+[README](../../README.md#-como-rodar-local) ou no [plano B](#plano-b). Este guia fica para quem quiser publicar de novo.
 
 Os comandos abaixo têm atalhos no `Makefile` (`make help` lista todos): `make prod-up`, `make prod-logs`,
 `make prod-seed CONFIRMAR=sim`, `make prod-vitrine`, `make prod-movielens DATA=/caminho/ml-32m`,
@@ -197,8 +198,8 @@ docker compose -f docker-compose.prod.yml --env-file .env.production exec -T db 
 
 ## Plano B
 
-Se a URL pública falhar, o sistema roda em uma máquina local, com o mesmo banco. Prepare tudo antes, enquanto há internet.
-Na entrega de 10/11 o plano B não foi preciso, mas ele continua valendo para as próximas apresentações.
+Se a URL pública falhar, ou se o servidor não estiver mais no ar, o sistema roda em uma máquina local, com o mesmo
+banco. Prepare tudo antes, enquanto há internet.
 
 **1. Gere uma cópia do banco.** No servidor, use o comando de backup da seção 5. Sem servidor, faça a carga das seções 2 e 3 em
 qualquer máquina com a chave do TMDB. O arquivo tem e-mails e senhas criptografadas, então não o envie para o git nem para grupos.
@@ -207,7 +208,7 @@ qualquer máquina com a chave do TMDB. O arquivo tem e-mails e senhas criptograf
 
 ```bash
 git clone https://github.com/joaolevi/cinematch.git && cd cinematch
-git checkout homol
+git checkout entrega-final    # a versão final; a homol é a versão em teste
 docker compose build
 docker compose pull db
 ```

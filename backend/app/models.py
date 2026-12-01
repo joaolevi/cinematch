@@ -389,10 +389,11 @@ class Notification(Base):
 
 
 class TasteAdjustment(Base):
-    """Ajuste que a pessoa fez no próprio gosto: mais ou menos de um gênero, década, pessoa, clima ou ponte.
+    """Ajuste que a pessoa fez no próprio gosto: mais ou menos de um gênero, década, pessoa, clima ou título.
 
     Vem do "mais" e "menos" do perfil de gosto (RFF07) e do "não por esse motivo" das sugestões (RFF08).
-    O grafo multiplica o peso do nó correspondente.
+    O recomendador multiplica a nota dos títulos que têm aquele gênero, década, pessoa ou clima
+    (`services/adjustments.py`).
     """
 
     __tablename__ = "taste_adjustments"

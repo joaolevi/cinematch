@@ -390,8 +390,8 @@ def delete_my_account(data: DeleteAccountIn, db: Session = Depends(get_db), user
 
 @router.put("/experiments", response_model=UserOut)
 def set_experiments(data: ExperimentsIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """Sair ou voltar para os experimentos (RFF17). Fora deles, a pessoa recebe o recomendador completo e as reações
-    dela ficam fora da comparação entre os grupos A e B."""
+    """Sair ou voltar para os experimentos (RFF17). Desde o fim do teste A/B (D29), todo mundo recebe o recomendador
+    completo e a escolha não muda o feed; a rota e o campo ficam como histórico, e a interface não mostra mais a opção."""
     user.in_experiments = data.in_experiments
     db.commit()
     db.refresh(user)

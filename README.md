@@ -19,6 +19,13 @@ documentação, de gestão, requisitos e técnica, começa em [`docs/README.md`]
 ./demo.sh --reset    # recria o banco com os dados de exemplo e sobe a API e a interface → http://localhost:5173
 ```
 
+> **Para avaliar:** nas entregas (10/11 e 26/11/2026), o sistema estava publicado no servidor da equipe, que pode não
+> estar mais no ar. Ele roda inteiro no seu computador: com Python 3.12+ e Node.js 22, `./demo.sh --reset` sobe tudo
+> em http://localhost:5173, já com dados de exemplo (ou, com Docker, `docker compose up --build`). Entre com
+> `demo@tastory.dev` / `demo123`, ou com `admin@tastory.dev` / `admin123` para a administração. Não precisa da chave do
+> TMDB: sem ela, os filmes e as séries aparecem com um pôster gerado, e o resto funciona igual. Detalhes em
+> [Como rodar](#-como-rodar-local).
+
 ![Início do Tastory](frontend/screenshots/inicio.png)
 
 | Para você | Página do título |

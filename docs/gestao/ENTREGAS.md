@@ -72,3 +72,6 @@ Os cartões de 4.2 e 4.3 foram criados em 06/11, e seus critérios foram aprovad
 - **4.2:** o teste A/B acabou na entrega final, e todo mundo recebe o híbrido (D29). O teste com pessoas de fora da
   equipe não aconteceu ([roteiro](HOMOLOGACAO.md)); a evidência de qualidade do recomendador são os testes offline com o
   MovieLens (EXP01 e EXP04).
+- **4.3:** nas duas entregas, o sistema estava publicado no servidor do Vinicius, com o `docker-compose.prod.yml`. O
+  servidor é de uma pessoa da equipe e pode não estar mais no ar depois da entrega; para avaliar, o sistema roda
+  localmente com um comando ([README](../../README.md)).

@@ -45,7 +45,7 @@ Criado de uma vez na migração 0002, para os PRs da entrega final não precisar
 | `users` | `visibility` (todos, quem segue ou só eu) e `services` (os serviços que assina) | RFF10, RFF21 |
 | `follows` (nova) | Quem segue quem | RFF09, RFF11 |
 | `review_likes` e `review_comments` (novas) | Curtidas e comentários nas resenhas, com moderação | RFF30 |
-| `taste_adjustments` (nova) | Os "mais" e "menos" da pessoa sobre gêneros, décadas, pessoas, climas e pontes | RFF07, RFF08 |
+| `taste_adjustments` (nova) | Os "mais" e "menos" da pessoa sobre gêneros, décadas, pessoas, climas e títulos (o projeto previa pontes; ficou o título, para o "não por esse motivo") | RFF07, RFF08 |
 | `diary_entries` | `status` (visto ou assistindo), `season` e `excluded` (fora do cálculo) | RFF07, RFF12, RFF24 |
 | `lists` | `featured` e `description`, para o Tema do mês | RFF32 |
 

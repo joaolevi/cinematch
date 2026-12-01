@@ -356,7 +356,7 @@ export interface Challenge {
   next: Media[];
 }
 
-/** Sessão dupla (RFF27): um filme ou série para ver e um disco para ouvir depois */
+/** Dobradinha (RFF27): um filme ou série para ver e um disco para ouvir depois */
 export interface Pair {
   video: Recommendation;
   album: Media;

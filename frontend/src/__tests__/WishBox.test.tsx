@@ -26,7 +26,7 @@ function ask(text: string) {
   fireEvent.click(screen.getByRole("button", { name: "Pedir" }));
 }
 
-describe("Peça do seu jeito (RFF25)", () => {
+describe("Pede aí (RFF25)", () => {
   it("aplica os filtros e mostra o que cada trecho virou", async () => {
     const understand = vi.spyOn(api, "understand").mockResolvedValue(LEVE);
     const onWish = vi.fn();
