@@ -1,7 +1,7 @@
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from app.config import Settings
-from app.models import ItemNeighbor, Media, RecEvent, User
+from app.models import ItemNeighbor, Media, RecEvent
 from app.seed import create_synthetic_users
 from app.services import recommender
 
@@ -209,16 +209,19 @@ def test_hybrid_strategy_with_collaborative_data(client, db):
     assert feed["strategy"] == "hybrid"
 
 
-def test_conta_antiga_do_grupo_b_recebe_o_hibrido(client, db):
-    """Quem ficou no grupo B antes do fim do A/B (D29) passa a receber o híbrido, com o colaborativo."""
+def test_group_b_uses_content_only(client, db):
     create_synthetic_users(db, per_persona=3)
-    headers = register(client, email="b0@teste.com")
-    db.execute(update(User).where(User.email == "b0@teste.com").values(ab_group="B"))
-    db.commit()
+    headers = None
+    for i in range(3):
+        h = register(client, email=f"b{i}@teste.com")
+        if client.get("/me", headers=h).json()["ab_group"] == "B":
+            headers = h
+            break
+    assert headers is not None
     mid = media_id_by_title(client, headers, "Toy Story")
     client.post("/diary", json={"media_id": mid, "rating": 5}, headers=headers)
     feed = client.get("/recommendations", headers=headers).json()
-    assert feed["variant"] == "A" and feed["strategy"] == "hybrid"
+    assert feed["variant"] == "B" and feed["strategy"] == "content"
 
 
 def test_preferred_creator_guides_feed_and_reason(client, user_headers):
@@ -404,20 +407,3 @@ def test_reasons_do_not_repeat_the_same_title(client, db, monkeypatch):
     reasons = {i["reason"] for i in feed["items"]}
     assert "Quem curtiu Toy Story também curtiu" in reasons
     assert "Quem curtiu Matrix também curtiu" in reasons
-
-
-def test_modo_descoberta_puxa_para_menos_famosos_e_marca_o_motivo(client):
-    headers = register(client, "Descobre", "descobre@teste.com")
-    for title in ("Interestelar", "A Origem", "Matrix", "Duna", "Blade Runner 2049"):
-        client.post("/diary", json={"media_id": media_id_by_title(client, headers, title), "rating": 5}, headers=headers)
-    def feed(mode):
-        return client.get("/recommendations", params={"type": "movie", "limit": 10, "discovery": mode}, headers=headers).json()["items"]
-    gosto, alem, bolha = feed("taste"), feed("beyond"), feed("outside")
-    media = lambda items: sum(r["media"]["popularity"] for r in items) / len(items)  # noqa: E731
-    assert media(bolha) < media(gosto)
-    assert all(r["reason"].startswith("Fora da sua bolha: ") for r in bolha if r["strategy"] != "trending")
-    assert all(r["reason"].startswith("Um pouco além: ") for r in alem if r["strategy"] != "trending")
-    assert not any(r["reason"].startswith(("Fora", "Um pouco")) for r in gosto)
-    ficcao = lambda items: sum("Ficção Científica" in r["media"]["genres"] for r in items)  # noqa: E731
-    assert ficcao(bolha) < ficcao(gosto)  # o gênero que a pessoa mais curte perde espaço
-    assert client.get("/recommendations", params={"discovery": "x"}, headers=headers).status_code == 422

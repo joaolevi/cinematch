@@ -6,7 +6,6 @@ import { tabColor } from "../ui";
 import QuickLog from "./QuickLog";
 import SeenStamp from "./SeenStamp";
 import Toast from "./Toast";
-import Notifications from "./Notifications";
 import UserMenu from "./UserMenu";
 
 /** Aba de fichário presa na borda de baixo do cabeçalho, cada uma com a sua cor. A aberta se emenda com a página. */
@@ -58,6 +57,9 @@ export function Logo() {
   );
 }
 
+// Teste de 08/11: a moldura de papel. O cabeçalho e as margens viram uma folha, e a página escura fica dentro dela.
+// Para voltar ao cabeçalho escuro, basta trocar para false.
+const PAPER_FRAME = true;
 
 export default function Layout() {
   const { user } = useAuth();
@@ -71,10 +73,16 @@ export default function Layout() {
   }, [saved]);
 
   return (
-    <div className="desk flex min-h-screen flex-col">
+    <div className={`flex min-h-screen flex-col ${PAPER_FRAME ? "desk" : ""}`}>
       {/* O cabeçalho é um tom mais claro que a página, para o menu se destacar e as abas parecerem de fichário */}
-      <header className="desk desk-bar sticky top-0 z-40">
-        <div className="mx-auto flex flex-wrap items-end gap-x-6 gap-y-2 px-4 pt-3 sm:px-6 lg:px-10">
+      <header
+        className={`sticky top-0 z-40 ${
+          PAPER_FRAME
+            ? "desk desk-bar"
+            : "border-b border-line bg-surface/95 shadow-[0_6px_20px_rgb(0_0_0/0.35)] backdrop-blur max-sm:border-b-0"
+        }`}
+      >
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-end gap-x-6 gap-y-2 px-4 pt-3 sm:px-6 lg:px-10">
           <NavLink to="/" className="pb-[3px]">
             <Logo />
           </NavLink>
@@ -92,17 +100,11 @@ export default function Layout() {
             <TabLink to="/listas" position={3}>
               Listas
             </TabLink>
-            {/* O perfil é a ponte entre o pessoal e o social: o que as outras pessoas veem do meu diário */}
-            {user && (
-              <TabLink to={`/pessoas/${user.id}`} position={4}>
-                Meu perfil
-              </TabLink>
-            )}
-            <TabLink to="/comunidade" position={5}>
+            <TabLink to="/comunidade" position={4}>
               Comunidade
             </TabLink>
             {user?.role === "admin" && (
-              <TabLink to="/admin" position={6}>
+              <TabLink to="/admin" position={5}>
                 Administração
               </TabLink>
             )}
@@ -134,15 +136,14 @@ export default function Layout() {
             >
               + Registrar
             </button>
-            <Notifications />
             <UserMenu />
           </div>
         </div>
       </header>
       <div
-        className="desk-page mx-1.5 mb-1.5 flex flex-1 flex-col sm:mx-2.5 sm:mb-2.5 lg:mx-3 lg:mb-3"
+        className={`flex flex-1 flex-col ${PAPER_FRAME ? "desk-page mx-1.5 mb-1.5 sm:mx-2.5 sm:mb-2.5 lg:mx-3 lg:mb-3" : ""}`}
       >
-        <main className="mx-auto w-full flex-1 px-4 py-8 sm:px-6 lg:px-10">
+        <main className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-8 sm:px-6 lg:px-10">
           <Outlet />
         </main>
         {logging && (
@@ -154,7 +155,7 @@ export default function Layout() {
             }}
           />
         )}
-        <SeenStamp id={saved?.at ?? 0} album={saved?.media.type === "album"} />
+        <SeenStamp id={saved?.at ?? 0} />
         {saved && (
           <Toast>
             <span>Boa! "{saved.media.title}" está no seu diário.</span>
@@ -163,15 +164,10 @@ export default function Layout() {
             </Link>
           </Toast>
         )}
-        <footer className="mx-auto flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-6 text-xs text-muted sm:px-6 lg:px-10">
+        <footer className="mx-auto w-full max-w-[1680px] px-4 py-6 text-xs text-muted sm:px-6 lg:px-10">
           <Link to="/sobre" className="hover:text-accent">
-            Sobre e créditos
+            Sobre o Tastory
           </Link>
-          <Link to="/privacidade" className="hover:text-accent">
-            Política de privacidade
-          </Link>
-          {/* Crédito às fontes (RNFF02): os detalhes e as licenças ficam no Sobre e em cada título */}
-          <span>Dados de filmes e séries: TMDB · Onde assistir: JustWatch · Música: MusicBrainz</span>
         </footer>
       </div>
     </div>

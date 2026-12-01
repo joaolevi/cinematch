@@ -4,7 +4,6 @@
 - Contas de demonstração: admin e demo
 - ~30 usuários sintéticos com "personas" de gosto, para o filtro colaborativo ter dados
 - Simulação opcional do teste A/B (usuários sintéticos interagindo com o feed)
-- Vitrine (app/vitrine.py): a conta demo cheia e cinco pessoas de exemplo, para ver o sistema com dados
 """
 
 import random
@@ -22,8 +21,6 @@ from .services.recommender import recommend
 ADMIN_EMAIL, ADMIN_PASSWORD = "admin@tastory.dev", settings.admin_password
 DEMO_EMAIL, DEMO_PASSWORD = "demo@tastory.dev", settings.demo_password
 SYNTHETIC_PASSWORD = settings.synthetic_password
-# Pessoas de exemplo da vitrine (app/vitrine.py): aparecem na Comunidade, mas ficam fora das métricas de pessoas reais
-VITRINE_DOMAIN = "vitrine.tastory.dev"
 
 PERSONAS: list[tuple[str, list[str]]] = [
     ("terror", ["Terror", "Suspense"]),
@@ -69,13 +66,6 @@ def load_catalog(db: Session) -> dict:
     return sync_catalog(db, MockCatalogProvider(settings.seed_catalog_path, "Seed"), source="mock")
 
 
-def load_albums(db: Session) -> dict | None:
-    """Álbuns de demonstração (RFF01), do retrato gerado por scripts/import_albums.py. Funciona sem internet."""
-    if not settings.albums_catalog_path.exists():
-        return None
-    return sync_catalog(db, MockCatalogProvider(settings.albums_catalog_path, "Álbuns"), source="musicbrainz")
-
-
 def _get_or_create_user(db: Session, name: str, email: str, password: str, **kw) -> User:
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
@@ -94,8 +84,7 @@ def create_demo_accounts(db: Session) -> None:
 
 def create_synthetic_users(db: Session, per_persona: int = 5, seed: int = 42) -> int:
     rng = random.Random(seed)
-    # As personas são de filmes e séries; os álbuns entram no gosto delas só quando houver dados reais
-    catalog = list(db.scalars(select(Media).where(Media.type.in_(("movie", "series")))))
+    catalog = list(db.scalars(select(Media)))
     pw_hash = hash_password(SYNTHETIC_PASSWORD)  # um hash só, para o seed ser rápido
     names = iter(FIRST_NAMES * 2)
     created = 0
@@ -169,21 +158,11 @@ def simulate_ab_test(db: Session, rounds: int = 2, feed_size: int = 10, seed: in
     return events
 
 
-def seed_all(db: Session, synthetic: bool = True, simulate: bool = True, vitrine: bool = True) -> dict:
-    summary = {"catalog": load_catalog(db), "albums": load_albums(db)}
-    from .services.bridges import build_bridges
-
-    summary["bridges"] = build_bridges(db)["bridges"]
-    from .services.theme import load_theme
-
-    summary["theme"] = load_theme(db)
+def seed_all(db: Session, synthetic: bool = True, simulate: bool = True) -> dict:
+    summary = {"catalog": load_catalog(db)}
     create_demo_accounts(db)
     if synthetic:
         summary["synthetic_users"] = create_synthetic_users(db)
         if simulate:
             summary["simulated_events"] = simulate_ab_test(db)
-    if vitrine:
-        from .vitrine import build_vitrine
-
-        summary["vitrine"] = build_vitrine(db)
     return summary
