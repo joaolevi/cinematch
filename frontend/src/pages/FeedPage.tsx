@@ -517,7 +517,7 @@ export default function FeedPage() {
         </div>
       </div>
 
-      {/* Os destaques do Tastory ficam à vista: pedir em português, "Hoje à noite" e ver junto com alguém. O resto dos
+      {/* Os destaques do Tastory ficam à vista: o Pede aí, a Sessão pipoca e o Gosto em dupla. O resto dos
           filtros fica no painel de baixo, que se esconde */}
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <section aria-label="Pedir do seu jeito" className="rise relative overflow-hidden rounded-2xl border border-line bg-gradient-to-br from-surface via-surface/80 to-accent/10 p-5 sm:p-6">

@@ -685,7 +685,7 @@
           "conta"
         ],
         "summary": "Set Experiments",
-        "description": "Sair ou voltar para os experimentos (RFF17). Fora deles, a pessoa recebe o recomendador completo e as reações\ndela ficam fora da comparação entre os grupos A e B.",
+        "description": "Sair ou voltar para os experimentos (RFF17). Desde o fim do teste A/B (D29), todo mundo recebe o recomendador\ncompleto e a escolha não muda o feed; a rota e o campo ficam como histórico, e a interface não mostra mais a opção.",
         "operationId": "set_experiments_me_experiments_put",
         "requestBody": {
           "content": {
@@ -2497,7 +2497,7 @@
           "recomendações"
         ],
         "summary": "Pairs",
-        "description": "Sessão dupla (RFF27): um filme ou série sugerido e um disco para ouvir depois, ligados por uma ponte forte\n(trilha, compositor, quem atua e canta, cinebiografia ou documentário). O momento vale para os dois lados, menos a\nduração e os serviços, que só valem para o filme ou a série. Não entra na comparação A/B.",
+        "description": "Dobradinha (RFF27): um filme ou série sugerido e um disco para ouvir depois, ligados por uma ponte forte\n(trilha, compositor, quem atua e canta, cinebiografia ou documentário) ou pelo gosto musical da pessoa (`taste`: um\ndisco do jeito que ela ouve, com o mesmo clima do filme ou dois sinais fracos em comum). O momento vale para os dois\nlados, menos a duração e os serviços, que só valem para o filme ou a série.",
         "operationId": "pairs_recommendations_pairs_get",
         "security": [
           {

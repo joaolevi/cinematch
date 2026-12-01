@@ -1,9 +1,14 @@
 # Plano de incrementos
 
-> **Versão 1, 10/11/2026.** Visão geral dos requisitos do sistema final, na ordem de implementação. O detalhe de cada um
+> **Versão 2, 01/12/2026.** Visão geral dos requisitos do sistema final, na ordem de implementação. O detalhe de cada um
 > está em [funcionais.md](funcionais.md#futuros), [nao-funcionais.md](nao-funcionais.md#futuros) e, para os experimentos,
 > em [AVALIACAO.md](../tecnico/AVALIACAO.md#experimentos). O MVP, entregue em 10/11/2026, está em
 > [MVP.md](../gestao/MVP.md).
+
+A coluna Situação é a da versão final, apresentada em 26/11/2026 e com release em 01/12/2026. Dos 48 itens, 36 estão
+feitos, 3 parciais (RNFF02, RNFF06 e RFF18), 1 em andamento (EXP03), 1 avaliado e sem mudança (RNFF10) e 7 não
+iniciados (RNFF12, RNFF03, RNFF07, RFF12, RFF14, EXP02 e RNFF11). O que entrou sem estar no plano está em
+[funcionais.md](funcionais.md#além-do-plano).
 
 Notas de 1 a 5: **Prio.** é a prioridade (quando fazer), **Nec.** a necessidade (quanto a promessa do pitch depende dele) e
 **Inov.** a inovação (distância dos concorrentes pesquisados). Esforço: P até uma semana, M de 1 a 3 semanas, G várias

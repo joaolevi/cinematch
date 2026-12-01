@@ -263,7 +263,7 @@ export default function HomePage() {
         )}
       </div>
 
-      {/* O que só o Tastory faz, a um clique: pedir em português, "Hoje à noite" e o gosto em uma frase */}
+      {/* O que só o Tastory faz, a um clique: o Pede aí, a Sessão pipoca e o gosto em uma frase */}
       <Shortcuts diary={diary} />
 
       <ContinueWatching />

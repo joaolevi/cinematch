@@ -160,9 +160,10 @@ def pairs(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Sessão dupla (RFF27): um filme ou série sugerido e um disco para ouvir depois, ligados por uma ponte forte
-    (trilha, compositor, quem atua e canta, cinebiografia ou documentário). O momento vale para os dois lados, menos a
-    duração e os serviços, que só valem para o filme ou a série. Não entra na comparação A/B."""
+    """Dobradinha (RFF27): um filme ou série sugerido e um disco para ouvir depois, ligados por uma ponte forte
+    (trilha, compositor, quem atua e canta, cinebiografia ou documentário) ou pelo gosto musical da pessoa (`taste`: um
+    disco do jeito que ela ouve, com o mesmo clima do filme ou dois sinais fracos em comum). O momento vale para os dois
+    lados, menos a duração e os serviços, que só valem para o filme ou a série."""
     video_allow = moment_filter(db, mood, max_minutes, occasion, user.services or [] if only_mine else None)
     album_allow = moment_filter(db, mood, None, occasion, None)
     return [

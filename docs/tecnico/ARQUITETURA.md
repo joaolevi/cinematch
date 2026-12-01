@@ -1,6 +1,6 @@
 # Arquitetura e sistema final
 
-> **Versão 5, 10/11/2026.** Migrações (D25), o Swagger como contrato (D26), o álbum como mídia (D27) e o modelo de dados da entrega final. Validação técnica: Bárbara (IA) e Levi (TL). Aprovação: Sophia (GP).
+> **Versão 6, 01/12/2026.** Revisão para a versão final: as decisões D28 e D29, o que não se cumpriu da D22 e da D24, as migrações 0003 a 0010 e [o sistema na versão final](#o-sistema-na-versão-final). Aprovação: Sophia (GP), 01/12/2026. A versão 5, de 10/11/2026, teve validação técnica de Bárbara (IA) e Levi (TL) e aprovação de Sophia (GP).
 > Este documento trata do sistema final, com filmes, séries e música. O MVP, entregue em 10/11/2026, está em [MVP.md](../gestao/MVP.md).
 
 ## Decisões
@@ -19,13 +19,17 @@
 | D28 | Os vizinhos de fora vêm ligados por padrão no servidor (revê a D14): MovieLens nos filmes e rota de recomendações do TMDB nas séries. O colaborativo pesa conforme a parte do histórico que a fonte conhece e, sem vizinho de fora, volta ao das pessoas do Tastory. A normalização por popularidade (RNFF10) foi medida e não entrou | Ninguém estava no teste com pessoas, então mudar antes dele não perde aceitação; sem os vizinhos, o grupo A no servidor ficaria quase igual ao B | Sophia (GP), 25/11 |
 | D29 | Fim do teste A/B na entrega final: todo mundo recebe o híbrido (conteúdo + colaborativo), e o consentimento para os experimentos sai do cadastro, da Minha conta e da privacidade | Os testes offline (EXP01 e EXP04) já mostravam o híbrido à frente, e o A/B ao vivo não tinha volume real para mudar a decisão; na entrega, cada conta recebe a melhor versão. `ab_group` e `in_experiments` ficam no banco, para o histórico | Sophia (GP), 26/11 |
 
+**D22 e D24 (nota de 01/12/2026):** o grafo de conteúdo (RNFF12) não foi feito. A D22 não se cumpriu: filmes e séries
+seguem no híbrido com TF-IDF, e a música entra pelas pontes. A D24 perdeu o objeto, porque o grupo B acabou com o fim
+do A/B (D29). Veja [o sistema na versão final](#o-sistema-na-versão-final).
+
 A recomendação cruzada entre filmes e música fica como evolução: o diário unificado vai gerar esses dados com o tempo.
 
 ## O que mantemos
 
 - API única em FastAPI, com PostgreSQL em produção.
 - Recomendador dentro do backend, sem serviço separado.
-- Abordagem híbrida, explicação de cada sugestão e teste A/B.
+- Abordagem híbrida, explicação de cada sugestão e teste A/B (o A/B foi até 26/11: D29).
 - Interface `CatalogProvider`, que permite incluir o MusicBrainz sem mudar o restante do sistema.
 
 ## O que muda depois do MVP
@@ -41,12 +45,25 @@ Criado de uma vez na migração 0002, para os PRs da entrega final não precisar
 | `users` | `visibility` (todos, quem segue ou só eu) e `services` (os serviços que assina) | RFF10, RFF21 |
 | `follows` (nova) | Quem segue quem | RFF09, RFF11 |
 | `review_likes` e `review_comments` (novas) | Curtidas e comentários nas resenhas, com moderação | RFF30 |
-| `taste_adjustments` (nova) | Os "mais" e "menos" da pessoa sobre gêneros, décadas, pessoas, climas e pontes | RFF07, RFF08 |
+| `taste_adjustments` (nova) | Os "mais" e "menos" da pessoa sobre gêneros, décadas, pessoas, climas e títulos (o projeto previa pontes; ficou o título, para o "não por esse motivo") | RFF07, RFF08 |
 | `diary_entries` | `status` (visto ou assistindo), `season` e `excluded` (fora do cálculo) | RFF07, RFF12, RFF24 |
 | `lists` | `featured` e `description`, para o Tema do mês | RFF32 |
 
 O diário já permitia mais de um registro do mesmo título no banco; a regra de substituir o anterior está no código, e o
 RFF12 muda só o código.
+
+Depois da 0002, as funções novas da entrega final ainda trouxeram oito migrações. O banco da versão final está na 0010.
+
+| Migração | O que entra | Para quê |
+|---|---|---|
+| 0003 | `users.in_experiments` | Sair dos experimentos (RFF17). Sem uso na interface desde a D29 |
+| 0004 | `user_avatars` (nova) | Foto de perfil |
+| 0005 | `episode_entries` (nova) | Episódio visto ou faixa ouvida, com nota e anotação (RFF24). No álbum, `season` é o disco e `episode` é a faixa |
+| 0006 | `diary_entries.spoiler` e `users.pinned` | Aviso de spoiler na resenha e os favoritos do perfil |
+| 0007 | `media.backdrop_url` | Imagem larga no topo da página do título |
+| 0008 | `review_reports` (nova) | Denúncias de resenhas (RFF30) |
+| 0009 | `suggestions` e `notifications` (novas) | Bilhetinho e O que rolou |
+| 0010 | `invites` (nova) | Bora juntos? |
 
 ### Calcular antes, consultar depois
 
@@ -60,10 +77,10 @@ A mesma tabela recebe vizinhos de origens diferentes, o que permite tratar cada 
 
 | Mídia | Fonte de "quem curtiu X curtiu Y" | Observação |
 |---|---|---|
-| Filmes | MovieLens 32M | Já implementado, com a opção `TASTORY_USE_EXTERNAL_NEIGHBORS`. A licença proíbe uso comercial sem permissão |
-| Séries | Rotas de recomendação do TMDB | Ainda não implementado. Não há base pública com avaliações de séries por pessoa e ID do TMDB |
-| Música | ListenBrainz | Dados abertos (CC0), ligados ao MusicBrainz. Não há similaridade por álbum pronta: ela sai dos artistas e das gravações |
-| Entre mídias | Interações da própria plataforma | Só funciona com usuários reais |
+| Filmes | MovieLens 32M | Já implementado, com a opção `TASTORY_USE_EXTERNAL_NEIGHBORS`, ligada por padrão no servidor desde a D28. A licença proíbe uso comercial sem permissão |
+| Séries | Rotas de recomendação do TMDB | Implementado em 25/11 (RNFF06, D28), com `make prod-series-parecidas`. Não há base pública com avaliações de séries por pessoa e ID do TMDB |
+| Música | ListenBrainz | Dados abertos (CC0), ligados ao MusicBrainz. Não há similaridade por álbum pronta: ela sai dos artistas e das gravações. Não implementado: na versão final, o ListenBrainz só dá a popularidade dos discos |
+| Entre mídias | Interações da própria plataforma | Só funciona com usuários reais. Não implementado: as mídias se ligam pelas pontes da tabela `media_bridges` |
 
 ### Recomendação entre mídias
 
@@ -140,7 +157,8 @@ para escolher os parâmetros (o melhor amortecimento do grafo variou entre 0,5 e
 confirma o resultado no MovieLens 32M.
 
 Na prática, o grafo vira o RNFF12, no incremento 2a, porque séries, música e grupo B já ganham com ele (D22). O grupo B
-passa a usá-lo, e a contagem do A/B recomeça na data da troca (D24).
+passa a usá-lo, e a contagem do A/B recomeça na data da troca (D24). O RNFF12 não foi feito: veja
+[o sistema na versão final](#o-sistema-na-versão-final).
 
 O cruzamento entre mídias não tem base pública para medir offline: ele é decidido pelo teste A/B (EXP03).
 
@@ -150,6 +168,31 @@ milhões de pessoas ou não dão para conferir). A IA entra no máximo para rees
 **Retorno das pessoas:** as notas (RFF03), as correções do perfil (RFF07) e o retorno sobre as sugestões (RFF08) deixam o
 perfil mais fiel e alimentam os pesos aprendidos. Como o sistema mostra mais do que já foi aceito, o "explorar um pouco"
 do RNFF11 e o modo descoberta evitam que ele se feche no óbvio. Com dezenas de pessoas, os resultados são exploratórios.
+
+## O sistema na versão final
+
+Como o recomendador ficou em 01/12/2026, comparado com o plano acima. A situação de cada requisito está em
+[incrementos.md](../requisitos/incrementos.md).
+
+- **Filmes e séries:** o híbrido de sempre (`backend/app/services/recommender.py`), com TF-IDF no conteúdo e os vizinhos
+  da tabela `item_neighbors`: MovieLens 32M nos filmes e a rota de recomendações do TMDB nas séries (D28). Com vizinhos de
+  fora, o conteúdo pesa 0,2 nos filmes e 0,5 nas séries. Todo mundo recebe o híbrido (D29).
+- **Música:** os álbuns entram por cima do feed, pelas pontes (`backend/app/services/bridges.py`). As fortes (trilha,
+  compositor, mesma pessoa, cinebiografia e documentário) ficam na tabela `media_bridges` e saem de listas curadas no
+  repositório (`backend/data/albuns_demo.csv` e `backend/data/cinebiografias.csv`), e não do Wikidata. As fracas
+  (gênero, década, país e idioma) são calculadas na hora e valem com duas juntas, e não três, como diz a regra de corte
+  acima. Das pontes de peso médio, só o clima entrou, e só na Dobradinha (um disco do gosto da pessoa com o mesmo clima
+  do filme); movimento, lugar e época não entraram. Para quem ouve discos, entra também a música pela música: discos
+  parecidos com os que a pessoa curtiu, por TF-IDF e cosseno sobre os gêneros finos do MusicBrainz, com até 70% dos
+  lugares de música. O ListenBrainz só dá a popularidade dos discos: não há vizinhos colaborativos de música.
+- **Grafo de conteúdo (RNFF12):** não foi feito. Por isso a D22 não se cumpriu, e a D24 perdeu o objeto com o fim do
+  grupo B.
+- **Calcular antes (RNFF03 e RNFF07):** não foi feito. O feed ainda refaz o TF-IDF a cada abertura. Só os vizinhos de
+  fora são calculados antes, por comandos rodados à mão (`make prod-movielens` e `make prod-series-parecidas`, no
+  [DEPLOY.md](DEPLOY.md)).
+- **Pesos e motivo:** os pesos continuam fixos no código. Os pesos aprendidos (RNFF11) e o motivo reescrito por IA
+  (EXP02) não foram feitos. A aceitação por tipo de ponte (EXP03) já aparece no painel do admin, mas falta volume real.
+- **Normalização por popularidade (RNFF10):** medida e sem mudança ([avaliação](AVALIACAO.md#rnff10)).
 
 ## Evidências e fontes avaliadas
 

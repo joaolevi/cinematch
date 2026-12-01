@@ -1,5 +1,8 @@
 # Escopo do MVP
 
+> **Registro histórico do MVP de 10/11/2026, que não é mais atualizado.** O estado atual, da versão final (26/11/2026),
+> está no [plano de incrementos](../requisitos/incrementos.md) e no [índice da documentação](../README.md).
+
 > **Versão 29, 10/11/2026. MVP entregue e apresentado em 10/11/2026, às 17h, com o sistema publicado.** Gerente de projeto: Sophia.
 > Documentos ligados: [requisitos](../requisitos/README.md), [plano de incrementos](../requisitos/incrementos.md), [equipe e entregas](ENTREGAS.md), [guia de deploy](../tecnico/DEPLOY.md), [teste com pessoas](HOMOLOGACAO.md) e [arquitetura](../tecnico/ARQUITETURA.md).
 

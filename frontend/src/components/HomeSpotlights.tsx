@@ -57,7 +57,7 @@ function AskCard() {
   );
 }
 
-/** "Hoje à noite": abre o Para você com o que cabe na noite e está nos serviços da pessoa. */
+/** Sessão pipoca: abre o Para você com o que cabe na hora do dia e está nos serviços da pessoa. */
 function TonightCard() {
   const { user } = useAuth();
   const services = (user?.services.length ?? 0) > 0;
