@@ -16,8 +16,8 @@
    cd backend && python -m pytest -q
    ```
    Os testes de integração com o TMDB rodam só se você tiver a chave no `.env`. Sem chave, eles são pulados.
-   Mudou a interface? Rode também os testes dela, com o Vitest e a Testing Library (`frontend/src/__tests__/`):
-   `cd frontend && npm test`.
+   Mudou a interface? Rode também os testes dela, com o Vitest e a Testing Library (`frontend/src/__tests__/`), e o
+   build, que confere os tipos: `cd frontend && npm test && npm run build`. O CI roda os dois.
 5. `git push -u origin feat/nome-curto` e abra um **Pull Request** para a `homol`, com `Closes #N`
    na descrição.
 6. Peça revisão de pelo menos uma pessoa da equipe. Só faça merge com o **CI verde**.
@@ -25,7 +25,8 @@
 
 ## Branches e versões
 
-- **`main`:** versão estável. Recebe o MVP entregue em 10/11/2026 e, depois, cada incremento aprovado pelo QA.
+- **`main`:** versão estável. Recebeu o MVP entregue em 10/11/2026 e, em 01/12/2026, a versão final, apresentada em
+  26/11/2026. Depois disso, recebe cada incremento aprovado pelo QA.
 - **`homol`:** recebe os Pull Requests. É a versão que o QA testa e que fica publicada durante os testes.
 - **Branches de tarefa:** saem da `homol` e voltam para ela.
 
@@ -35,13 +36,18 @@ Para marcar versões estáveis, usamos tags:
   `homologacao-AAAA-MM-DD` ([roteiro](docs/gestao/HOMOLOGACAO.md)).
 - **Problema encontrado:** a correção entra por Pull Request na `homol` depois da sessão, e o QA testa de novo.
 - **Entrega:** com a aprovação do QA, a `homol` sobe para a `main`, que ganha uma tag. O MVP fica com
-  `entrega-10-11`, e cada incremento com `incremento-<número>`, como `incremento-2a`.
+  `entrega-10-11`, e a versão final, com `entrega-final`, criada na `main` depois do merge da release. Um incremento
+  futuro fica com `incremento-<número>`.
 
 ```bash
 git switch main && git pull
-git tag entrega-10-11
-git push origin entrega-10-11
+git tag entrega-final
+git push origin entrega-final
 ```
+
+Para desfazer um merge na `main`, use o botão **Revert** do Pull Request (ou `git revert -m 1`). Depois disso, o git
+considera que aqueles commits já entraram: para subir a mesma versão de novo, é preciso reverter o revert. Foi o que
+aconteceu com os PRs #76 e #77 antes da versão final.
 
 ## Mudanças no banco
 
@@ -84,7 +90,7 @@ no arquivo do tipo (`funcionais.md` ou `nao-funcionais.md`) e no [plano de incre
   `docs/tecnico/API.md` só muda se mudar a autenticação, o fluxo das telas ou uma regra geral.
 - **Nunca** commite a chave do TMDB nem o `.env`. O repositório é público.
 - Textos da interface em português.
-- Mudou o modelo de dados? Crie uma migração, como na seção abaixo.
+- Mudou o modelo de dados? Crie uma migração, como em "Mudanças no banco", acima.
 
 ## Usando o Claude Code
 

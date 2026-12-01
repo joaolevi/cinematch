@@ -1,7 +1,9 @@
 # Avaliação do recomendador e das fontes
 
-> **Versão 1, 10/11/2026.** Reúne as evidências, as fontes avaliadas e os experimentos que saíram de
-> [ARQUITETURA.md](ARQUITETURA.md). Lá ficam as decisões; aqui, os números e como repetir cada teste.
+> **Versão 2, 01/12/2026.** Reúne as evidências, as fontes avaliadas e os experimentos que saíram de
+> [ARQUITETURA.md](ARQUITETURA.md). Lá ficam as decisões; aqui, os números e como repetir cada teste. Revisão para a
+> versão final: o EXP03 depois do fim do A/B (D29), o grafo de conteúdo (RNFF12), que não foi feito, e o uso real das
+> fontes de música e das pontes.
 
 ## Experimentos
 
@@ -13,7 +15,7 @@ Avaliações planejadas, na ordem de implementação. O lugar de cada uma no pla
 | <a id="exp01"></a>EXP01 | Comparar offline, nos filmes do MovieLens, o modelo atual, o mesmo com *embeddings* e o grafo de gosto; fica o que ganhar (ver [O modelo depois do MVP](ARQUITETURA.md#o-modelo-depois-do-mvp)) | **Feito em 10/11:** empate com dados colaborativos; só com conteúdo, o grafo vence. Scripts `compare_models.py` e `check_popularity.py` | — | M | 2a | novo |
 | <a id="exp04"></a>EXP04 | Confirmar no MovieLens 32M o resultado do EXP01, antes de construir o grafo de conteúdo (RNFF12) | **Feito em 25/11:** só com conteúdo, o grafo ainda vence o TF-IDF, com vantagem menor; com dados colaborativos, o híbrido fica à frente do grafo. Ver [Resultado do EXP04](#resultado-do-exp04). Scripts em `backend/scripts/exp04/` | EXP01 | P a M | 2a | novo |
 | <a id="exp02"></a>EXP02 | Comparar, num teste A/B, o motivo escrito por modelo fixo com o mesmo motivo reescrito por IA | Não feito. Depende de guardar o motivo de forma estruturada e de orçamento | RNFF02 | P a M | 3 | RFF33 |
-| <a id="exp03"></a>EXP03 | Medir, no teste A/B, a aceitação das sugestões cruzadas por tipo de ponte | Em andamento: desde 24/11, o painel do admin mostra a aceitação dos discos sugeridos por ponte, por tipo (trilha, compositor, mesma pessoa, cinebiografia, documentário, mesmo artista e ponte fraca), na mesma janela de 7 dias (`by_bridge` em `GET /admin/metrics`). A exibição não guarda o motivo, então o tipo é a ponte mais forte entre o disco e o que a pessoa curte hoje. Falta volume de exibições reais para concluir | RFF27 | P | 5 | novo |
+| <a id="exp03"></a>EXP03 | Medir, no teste A/B, a aceitação das sugestões cruzadas por tipo de ponte | Em andamento: desde 24/11, o painel do admin mostra a aceitação dos discos sugeridos por ponte, por tipo (trilha, compositor, mesma pessoa, cinebiografia, documentário, mesmo artista e ponte fraca), na mesma janela de 7 dias (`by_bridge` em `GET /admin/metrics`). A exibição não guarda o motivo, então o tipo é a ponte mais forte entre o disco e o que a pessoa curte hoje. Falta volume de exibições reais para concluir. Com o fim do A/B (D29), a medição continua no painel, sem separar grupos | RFF27 | P | 5 | novo |
 
 ### Resultado do EXP01
 
@@ -66,6 +68,9 @@ repetiu exatamente os números já documentados. No 32M, o grupo A ficou +0,093 
 **Conclusões:**
 - **Só com conteúdo, o grafo ainda vence o TF-IDF**, por +0,025 (IC 95%: +0,022 a +0,028), contra +0,037 no ml-latest-small. Parte vem de sugerir títulos mais populares, mas na cauda longa, sem os 10% mais avaliados, o grafo também ganha (+0,017). Com só 50 vizinhos por título, ele perde metade da vantagem (0,059): o RNFF12 precisa guardar mais vizinhos ou os atributos.
 - **Com dados colaborativos, as variantes do híbrido empatam entre si** (de 0,136 a 0,144), e guardar só 50 vizinhos quase não custa nada. O grafo completo fica abaixo do híbrido (−0,026; IC 95%: −0,029 a −0,022), o que confirma a D22: os filmes mantêm o híbrido.
+
+**Depois (01/12/2026):** o grafo de conteúdo (RNFF12) não foi feito até a versão final. Séries e filmes seguem no
+híbrido com TF-IDF, e a música entra pelas pontes ([ARQUITETURA.md](ARQUITETURA.md#o-sistema-na-versão-final)).
 
 **Limites:** uma semente só; catálogo menor que a base inteira; sem os dados do TMDB, então os números não se comparam
 com a tabela "Dados reais, dados inventados e modelos prontos"; as variantes com *embeddings* ficaram de fora. Para
@@ -219,10 +224,10 @@ e filtrar por palavra-chave também não, porque "adult" aparece em títulos com
 | TMDB | Catálogo de filmes e séries e rotas de títulos relacionados | Continua como catálogo |
 | MovieLens 32M | 32 milhões de avaliações, com ID do TMDB, só filmes | Usado nos filmes |
 | IMDb | Filmes, séries, episódios e elenco; só médias, sem avaliações por pessoa | Opção para elenco, com uso não comercial |
-| ListenBrainz | Dados abertos de música | Candidato para música |
+| ListenBrainz | Dados abertos de música | Candidato para música. Na versão final, dá só a popularidade dos álbuns (quantas pessoas ouviram), sem vizinhos de música |
 | Last.fm | Tags de álbuns e artistas, artistas e faixas parecidos, histórico público de quem usa | Candidato para as tags de clima e os artistas parecidos; só uso não comercial, com atribuição, teto de 100 MB guardados e contato prévio exigido até para uso acadêmico |
-| MusicBrainz e Cover Art Archive | Catálogo de música e capas; dados centrais CC0, tags CC BY-NC-SA; 1 requisição por segundo | Catálogo de música (RFF01), carregado por dumps ou em segundo plano |
-| Wikidata | Ligações entre filmes, séries, pessoas e músicas (compositor, trilha, assunto, tema); CC0 | Fonte das pontes entre mídias, consultada offline pelo QLever ou por dumps |
+| MusicBrainz e Cover Art Archive | Catálogo de música e capas; dados centrais CC0, tags CC BY-NC-SA; 1 requisição por segundo | Catálogo de música (RFF01), carregado por dumps ou em segundo plano. Na versão final, os 207 álbuns de uma lista curada são buscados pela API, com `make albuns`, e guardados num retrato no repositório (`backend/data/albums_catalog.json`) |
+| Wikidata | Ligações entre filmes, séries, pessoas e músicas (compositor, trilha, assunto, tema); CC0 | Fonte das pontes entre mídias, consultada offline pelo QLever ou por dumps. Na versão final, não foi usado: as pontes fortes saem das listas curadas em `backend/data/` |
 | Spotify Web API | Busca e links; desde 2024, sem Recommendations e Audio Features para apps novos | Fora: em 2026, o modo de desenvolvimento aceita 5 pessoas e exige Premium, e os termos proíbem treinar modelos com os dados |
 | Deezer API | Busca pública de álbuns, sem login | Só para links "onde ouvir": o cadastro de apps novos está bloqueado |
 | Yambda | 4,79 bilhões de interações de música, com IDs anônimos | Não liga com o catálogo |

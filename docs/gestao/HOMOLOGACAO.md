@@ -1,11 +1,13 @@
 # Teste com pessoas (homologação)
 
-> **Versão 2, 10/11/2026.** Responsável: Antonio (QA). Roteiro para a beta do incremento 3 ([plano](../requisitos/incrementos.md)).
+> **Versão 3, 01/12/2026.** Responsável: Antonio (QA). Roteiro para a beta do incremento 3 ([plano](../requisitos/incrementos.md)).
 
 O teste interno do MVP, previsto para 09/11 com as 6 pessoas da equipe (decisão D4), **não aconteceu**. A homologação
-com pessoas passa para a beta do incremento 3, depois da LGPD (RNFF08) e da página "Como recomendamos" (RFF17). Com
-poucas pessoas, o resultado é ilustrativo (decisão D15); a evidência de qualidade do recomendador continua sendo o teste
-com o MovieLens ([avaliação](../tecnico/AVALIACAO.md#evidências)).
+com pessoas passou para a beta do incremento 3, depois da LGPD (RNFF08) e da página "Como recomendamos" (RFF17), e
+**também não aconteceu** até a entrega final, em 26/11/2026. Não há, portanto, resultado de teste com pessoas de fora da
+equipe. A evidência de qualidade do recomendador são os testes offline com o MovieLens (EXP01 e EXP04): NDCG@20 de 0,149
+no híbrido com o MovieLens 32M ([avaliação](../tecnico/AVALIACAO.md#evidências)). O roteiro abaixo fica pronto para quando
+o teste for feito. Com poucas pessoas, o resultado será ilustrativo (decisão D15).
 
 ## Antes do teste
 
@@ -38,7 +40,7 @@ como Já vi fica visível para quem tem conta, na página Comunidade.
    do pôster, que é o **Não me interesso**.
 3. Pelo botão **+ Registrar**, no topo, registre um título que você viu recentemente, com nota e uma resenha curta.
 4. Busque um filme ou uma série de que você gosta e abra os detalhes.
-5. Volte ao **Para você** e veja se as sugestões mudaram. Depois, abra o **Diário** e a aba **Meu gosto**.
+5. Volte ao **Para você** e veja se as sugestões mudaram. Depois, abra o **Diário** e a aba **Em números**.
 6. Abra a Comunidade e veja os registros das outras pessoas.
 7. Responda às perguntas abaixo, no canal combinado para o teste.
 
@@ -62,11 +64,13 @@ só as sugestões personalizadas, sem as "Em alta".
 
 ## Análise (Bárbara)
 
-O painel da administração já mostra a taxa de todo mundo, a comparação entre os grupos (só com as sugestões
-personalizadas) e a **satisfação**: das sugestões aceitas que depois ganharam nota, quantas ficaram com 3,5 ou mais. A
-aceitação mede interesse; a satisfação, se a pessoa gostou. No painel, uma reação só conta se vier até 7 dias depois de
-a sugestão aparecer. A consulta abaixo é para análises por fora do painel e não aplica essa janela, por isso os números
-podem sair um pouco maiores.
+O teste A/B acabou na entrega final (D29): desde 26/11/2026, todo mundo recebe o híbrido. O `ab_group` ficou no banco
+como histórico, então a comparação por grupo só vale para os dados de até 26/11.
+
+O painel da administração mostra a taxa de todo mundo, a das sugestões personalizadas e a **satisfação**: das
+sugestões aceitas que depois ganharam nota, quantas ficaram com 3,5 ou mais. A aceitação mede interesse; a satisfação,
+se a pessoa gostou. No painel, uma reação só conta se vier até 7 dias depois de a sugestão aparecer. A consulta abaixo
+é para análises por fora do painel e não aplica essa janela, por isso os números podem sair um pouco maiores.
 
 ```sql
 -- Aceitação e satisfação por grupo, só com sugestões personalizadas e pessoas reais

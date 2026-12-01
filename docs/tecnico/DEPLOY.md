@@ -1,13 +1,15 @@
 # Guia para o deploy
 
-> **Versão 3, 10/11/2026.** O banco passa a mudar por migrações (RNFF01). Responsável: Vinicius. Parte do [MVP](../gestao/MVP.md). Os requisitos estão em [nao-funcionais.md](../requisitos/nao-funcionais.md) (RNF11 a RNF19).
+> **Versão 4, 01/12/2026.** Revisão para a versão final: todos os atalhos de carga do `Makefile` e o banco na migração 0010. Responsável: Vinicius. Parte do [MVP](../gestao/MVP.md). Os requisitos estão em [nao-funcionais.md](../requisitos/nao-funcionais.md) (RNF11 a RNF19).
 
 O sistema está publicado no servidor do Vinicius, sem custo (decisão D12), com o arquivo `docker-compose.prod.yml`. Foi
 o sistema usado na apresentação de 10/11/2026. Por enquanto, o acesso está liberado só para um IP: falta abrir a URL
 pública (seção 4) e carregar o MovieLens (seção 3).
 
-Os comandos abaixo têm atalhos no `Makefile`: `make prod-up`, `make prod-logs`, `make prod-seed CONFIRMAR=sim`,
-`make prod-movielens DATA=/caminho/ml-32m`, `make prod-series-parecidas` e `make backup`.
+Os comandos abaixo têm atalhos no `Makefile` (`make help` lista todos): `make prod-up`, `make prod-logs`,
+`make prod-seed CONFIRMAR=sim`, `make prod-vitrine`, `make prod-movielens DATA=/caminho/ml-32m`,
+`make prod-series-parecidas`, `make prod-albuns`, `make prod-cinebiografias`, `make prod-duracoes`,
+`make prod-servicos` e `make backup`.
 
 ## 1. Configurar
 
@@ -56,7 +58,7 @@ make prod-series-parecidas
 make prod-duracoes && make prod-servicos
 
 # 4. Ligar: desde 25/11, TASTORY_USE_EXTERNAL_NEIGHBORS já vem true no docker-compose.prod.yml. Se o .env.production
-#    tiver a linha com false, troque para true. Depois, suba de novo
+#    tiver a linha com false, de antes de 01/12, troque para true. Depois, suba de novo
 make prod-up
 ```
 
@@ -140,6 +142,8 @@ são refeitas sozinhas quando a API sobe:
 make prod-cinebiografias
 ```
 
+Os filmes trazidos ainda não têm onde assistir: depois, rode `make prod-servicos`.
+
 **Duração, idioma e climas (RFF20, RFF26, RNFF09).** Os climas são calculados sozinhos quando a API sobe. A duração,
 o idioma original e o país dos filmes e das séries vêm do TMDB e precisam ser buscados uma vez (uma consulta por
 título, uns 2 minutos), para o filtro "Até 2h" e as pontes de idioma funcionarem:
@@ -156,7 +160,7 @@ assistir. Rode `make prod-servicos` uma vez por semana, por exemplo com o `cron`
 (`0 6 * * 1 cd /caminho/do/repositorio && make prod-servicos`). A primeira atualização de cada título não gera aviso, porque
 não dá para saber quando ele chegou.
 
-**Onde assistir (RFF21).** O "Só nos meus serviços" e o "Hoje à noite" usam onde cada filme e série está, que também
+**Onde assistir (RFF21).** O "Só nos meus serviços" e a Sessão pipoca usam onde cada filme e série está, que também
 vem do TMDB, com dados da JustWatch. Busque uma vez depois de publicar (uma consulta por título, uns 2 minutos); rodar
 de novo atualiza o que tiver mais de 7 dias:
 
@@ -169,6 +173,8 @@ Para ver em que versão o banco está:
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.production exec api python -m alembic current
 ```
+
+Na versão final, o banco está na `0010`.
 
 Se uma migração der errado, restaure o backup da seção 5 e publique a versão anterior. Nunca use `make prod-seed` para
 resolver erro de banco, porque ele apaga as contas e o histórico.

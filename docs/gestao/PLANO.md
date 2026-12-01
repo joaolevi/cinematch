@@ -1,5 +1,8 @@
 # Plano de Implementação — Protótipo Tastory
 
+> **Registro histórico do plano de 05/11/2026, que não é mais atualizado.** O estado atual, da versão final (26/11/2026),
+> está no [plano de incrementos](../requisitos/incrementos.md) e no [índice da documentação](../README.md).
+
 > Baseado no pitch "Tastory — A história do seu gosto" (Gerência de Projeto 2026.2).
 > Objetivo: um **protótipo utilizável** que implemente as *core functions* do Diagrama de Casos de Uso
 > e o fluxo do Diagrama de Atividades, com interface web para interação. Não é produto final.

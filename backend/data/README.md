@@ -9,13 +9,15 @@
 | `tema_do_mes.json` | O Tema do mês do Início (RFF32): um tema por mês (`"mes": "2026-12"`), com título, descrição, o desafio (`meta` de registros no mês e o nome do `selo`) e os títulos, na ordem. A prateleira troca sozinha quando o mês vira | Levi e Antonio (curadoria) |
 | `generos_musicais.csv` | Gênero oficial do MusicBrainz → gênero amplo do Tastory, usado na carga dos álbuns (RFF01) | Levi (curadoria) |
 | `generos_correspondencia.csv` | Gênero de filme ou série → gênero musical que combina, usado na ponte de gênero (RFF26) | Levi (curadoria) |
+| `cinebiografias.csv` | Cinebiografias e documentários ligados aos discos de quem eles retratam (19 pares, como "Elis" e "Elis & Tom"), com o ID do filme no TMDB, o ID do disco no MusicBrainz e o tipo. `make cinebiografias` traz o que falta, e a API refaz as pontes ao subir (RFF26) | Equipe (curadoria) |
+| `avatares/` | Fotos das pessoas de exemplo da vitrine e da conta de demonstração (veja abaixo) | Gerado |
 
 ## Gêneros musicais
 
 O MusicBrainz tem uma lista oficial de cerca de 2.200 gêneros. Na carga, cada álbum guarda:
 
 - em `genres`, o gênero amplo em português (como "MPB"), para mostrar na tela e filtrar;
-- em `tags`, os gêneros finos do MusicBrainz (como "tropicália"), para o grafo achar parecidos mais específicos.
+- em `tags`, os gêneros finos do MusicBrainz (como "tropicália"), para o recomendador achar parecidos mais específicos.
 
 `generos_musicais.csv` liga os dois. A primeira versão saiu de regras por palavra, com os gêneros brasileiros tratados
 um a um, e cobre 943 dos 2.222 gêneros. Os que não estão no arquivo ficam só como gênero fino, sem gênero amplo.
@@ -26,7 +28,7 @@ Para ajustar, edite a linha numa planilha e abra um PR. Um gênero pode mudar de
 
 ## Correspondência entre filme e música
 
-Os gêneros de filme e de música usam palavras diferentes, então o grafo não os liga sozinho. Cada linha de
+Os gêneros de filme e de música usam palavras diferentes, então o recomendador não os liga sozinho. Cada linha de
 `generos_correspondencia.csv` cria a ponte de gênero entre os dois lados, de peso baixo: pela regra de corte do
 [ARQUITETURA.md](../../docs/tecnico/ARQUITETURA.md#recomendação-entre-mídias), ela sozinha não gera uma sugestão. A
 coluna `por_que` explica cada par. Os nomes da primeira coluna são os gêneros do catálogo (vindos do TMDB, em
