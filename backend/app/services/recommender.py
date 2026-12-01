@@ -7,7 +7,8 @@ Fluxo (Diagrama de Atividades):
                    e reforça com preferências de usuários semelhantes (colaborativo).
   3. Remove descartados e já registrados e devolve o feed com o motivo de cada sugestão.
 
-Variante A/B: grupo A = híbrido (conteúdo + colaborativo); grupo B = só conteúdo.
+Até 26/11/2026 houve um teste A/B (grupo A = híbrido; grupo B = só conteúdo). Na entrega final, todos recebem o
+híbrido (D29).
 """
 
 from __future__ import annotations
@@ -46,8 +47,22 @@ W_ONBOARDING_LIKE = 0.8  # título marcado no onboarding, que entra no diário s
 
 POPULARITY_BONUS = 0.1
 SERIES_POPULARITY_BONUS = 1.0  # sem avaliações reais de séries, a popularidade evita títulos obscuros
-EXTERNAL_CONTENT_WEIGHT = 0.2  # com vizinhos de pessoas reais, o colaborativo pesa mais
+# Com vizinhos de fora, o colaborativo pesa mais: nos filmes, avaliações do MovieLens (EXP01); nas séries, a rota de
+# recomendações do TMDB (RNFF06), que ainda não foi medida offline e por isso pesa menos
+EXTERNAL_CONTENT_WEIGHTS = {"movie": 0.2, "series": 0.5}
+# Normalização por popularidade dos vizinhos (RNFF10): 0,5 é o cosseno simples; abaixo disso, o título muito popular
+# perde força como vizinho de tudo. No MovieLens, o cosseno já não deixou os populares dominarem e qualquer valor menor
+# piorou a qualidade, então fica 0,5 (ver AVALIACAO.md#rnff10)
+NEIGHBOR_ALPHA = 0.5
 DIVERSITY_PENALTY = 0.85  # multiplicador a cada repetição do gênero principal no topo
+
+# Modo descoberta (RFF16): (bônus de popularidade, penalidade para os gêneros mais consumidos, prefixo do motivo).
+# "taste" é o feed de sempre; os outros puxam para títulos menos famosos e gêneros que a pessoa consome menos.
+DISCOVERY = {
+    "taste": (None, 0.0, ""),
+    "beyond": (-0.15, 0.3, "Um pouco além: "),
+    "outside": (-0.4, 0.7, "Fora da sua bolha: "),
+}
 
 
 @dataclass
@@ -55,7 +70,9 @@ class Recommendation:
     media: Media
     score: float
     reason: str
-    strategy: str  # hybrid | content | trending
+    strategy: str  # hybrid | content | trending | bridge | discovery | watchlist (Quero ver, RFF22)
+    # O que está por trás do motivo, para o "Não por esse motivo" (RFF08): ("title", "12"), ("genre", "Drama")...
+    because: tuple[str, str] | None = None
 
 
 # ---------------------------------------------------------------- utilidades
@@ -72,7 +89,12 @@ def has_readable_name(title: str) -> bool:
 
 
 def can_be_suggested(m: Media) -> bool:
-    """O feed só sugere títulos do TMDB com sinopse, pôster e nome legível. A busca mostra todos."""
+    """O feed só sugere títulos do TMDB com sinopse, pôster e nome legível. A busca mostra todos.
+
+    Os álbuns ficam fora do feed e do "Em alta" até o feed misto das três mídias (RFF27).
+    """
+    if m.type == "album":
+        return False
     if m.source != "tmdb":
         return True  # o catálogo mock não tem pôster
     return bool(m.overview and m.poster_url and has_readable_name(m.title))
@@ -107,7 +129,10 @@ def entry_weight(rating: float | None, from_onboarding: bool) -> float:
 
 
 def user_signals(db: Session, user_id: int) -> dict[int, float]:
-    """Mapa media_id -> peso, combinando diário, listas e descartes."""
+    """Mapa media_id -> peso, combinando diário, listas e descartes. Registros marcados para não contar (RFF07) ficam
+    de fora, e o ajuste de um título ("não por esse motivo", RFF08) multiplica o peso dele."""
+    from .adjustments import load
+
     signals: dict[int, float] = {}
     for media_id in db.scalars(
         select(ListItem.media_id).join(UserList).where(UserList.user_id == user_id)
@@ -115,19 +140,27 @@ def user_signals(db: Session, user_id: int) -> dict[int, float]:
         signals[media_id] = W_LIST
     for media_id in db.scalars(select(Dismissed.media_id).where(Dismissed.user_id == user_id)):
         signals[media_id] = W_DISMISS
-    for media_id, rating, from_onboarding in db.execute(
-        select(DiaryEntry.media_id, DiaryEntry.rating, DiaryEntry.from_onboarding).where(
+    for media_id, rating, from_onboarding, excluded in db.execute(
+        select(DiaryEntry.media_id, DiaryEntry.rating, DiaryEntry.from_onboarding, DiaryEntry.excluded).where(
             DiaryEntry.user_id == user_id
         )
     ):
+        if excluded:
+            signals.pop(media_id, None)
+            continue
         signals[media_id] = entry_weight(rating, from_onboarding)  # o diário tem prioridade
-    return signals
+    for (kind, value), weight in load(db, user_id).items():
+        if kind == "title" and value.isdigit() and int(value) in signals:
+            signals[int(value)] *= weight
+    return {mid: w for mid, w in signals.items() if w != 0}
 
 
-def excluded_ids(db: Session, user_id: int) -> set[int]:
-    """Itens que não devem aparecer no feed: já registrados, descartados ou na watchlist."""
+def excluded_ids(db: Session, user_id: int, watchlist: bool = True) -> set[int]:
+    """Itens que não devem aparecer no feed: já registrados, descartados ou na watchlist (sem `watchlist`, ela fica)."""
     ids = set(db.scalars(select(DiaryEntry.media_id).where(DiaryEntry.user_id == user_id)))
     ids |= set(db.scalars(select(Dismissed.media_id).where(Dismissed.user_id == user_id)))
+    if not watchlist:
+        return ids
     ids |= set(
         db.scalars(
             select(ListItem.media_id)
@@ -172,13 +205,17 @@ def trending(
     media_type: str | None = None,
     limit: int = 20,
     exclude: set[int] | None = None,
+    allow: set[int] | None = None,
 ) -> list[Recommendation]:
-    """Mídias em alta: popularidade do catálogo + quantidade de registros na plataforma."""
+    """Mídias em alta: popularidade do catálogo + quantidade de registros na plataforma. Com `allow`, só esses títulos
+    (os filtros do momento, RFF20)."""
     exclude = exclude or set()
     q = select(Media)
     if media_type:
         q = q.where(Media.type == media_type)
-    items = [m for m in db.scalars(q) if m.id not in exclude and can_be_suggested(m)]
+    items = [
+        m for m in db.scalars(q) if m.id not in exclude and can_be_suggested(m) and (allow is None or m.id in allow)
+    ]
     if not items:
         return []
     counts = dict(
@@ -200,9 +237,23 @@ def recommend(
     media_type: str | None = None,
     limit: int = 20,
     skip: Iterable[int] = (),
+    discovery: str = "taste",
+    allow: set[int] | None = None,
+    keep_watchlist: bool = False,
 ) -> tuple[str, list[Recommendation]]:
-    """Gera o feed do usuário, sem os títulos de `skip`. Retorna (estratégia, recomendações)."""
+    """Gera o feed do usuário, sem os títulos de `skip`. Retorna (estratégia, recomendações).
+
+    `discovery` é o modo descoberta (RFF16): "taste" (padrão), "beyond" ou "outside". Com `allow`, só esses títulos
+    entram (os filtros do momento, RFF20). Os ajustes de gosto da pessoa (RFF07, RFF08) multiplicam as notas. Com
+    `keep_watchlist`, o Quero ver não sai dos candidatos: serve para ordená-lo pelo gosto (RFF22).
+    """
+    from . import adjustments as adj
+
     signals = user_signals(db, user.id)
+    if keep_watchlist and allow:
+        # Ao ordenar o Quero ver, o que está nele não conta como gosto: senão cada título explicaria a si mesmo
+        signals = {mid: w for mid, w in signals.items() if mid not in allow}
+    adjust = adj.load(db, user.id)
     pref_genres = list(
         db.scalars(select(UserPreference.genre).where(UserPreference.user_id == user.id))
     )
@@ -214,11 +265,11 @@ def recommend(
     pref_tokens = [_tok("g", g) for g in pref_genres]
     pref_tokens += [f"d:{d}" for d in pref_decades]
     pref_tokens += [_tok("c", c) for c in pref_creators]
-    exclude = excluded_ids(db, user.id) | set(skip)
+    exclude = excluded_ids(db, user.id, watchlist=not keep_watchlist) | set(skip)
 
     # Nó de decisão do DA: possui histórico ou preferências?
     if not signals and not pref_tokens:
-        return "trending", trending(db, media_type, limit, exclude)
+        return "trending", trending(db, media_type, limit, exclude, allow)
 
     catalog: list[Media] = list(db.scalars(select(Media).order_by(Media.id)))
     if not catalog:
@@ -240,19 +291,20 @@ def recommend(
 
     norm = sparse_norm(profile)
     if norm < 1e-9:
-        return "trending", trending(db, media_type, limit, exclude)
+        return "trending", trending(db, media_type, limit, exclude, allow)
     content = np.asarray((X @ profile.T).todense()).ravel() / norm  # cosseno em [-1, 1]
 
     # --- Colaborativo item-item: "quem curtiu X também curtiu Y"
-    use_collab = user.ab_group == "A" and bool(sig_rows)
+    use_collab = bool(sig_rows)  # desde o fim do A/B (D29), todo mundo recebe o completo
     collab = np.zeros(len(catalog))
     item_sim = None
+    external = False
     if use_collab and sig_rows:
-        item_sim = (
-            _external_similarity(db, catalog, index, sig_rows)
-            if settings.use_external_neighbors
-            else _item_similarity(db, index, len(catalog))
-        )
+        if settings.use_external_neighbors:
+            item_sim = _external_similarity(db, catalog, index, sig_rows)
+            external = item_sim is not None
+        if item_sim is None:  # sem vizinhos de fora para o histórico da pessoa, fica o das pessoas do Tastory
+            item_sim = _item_similarity(db, index, len(catalog))
         if item_sim is not None:
             rows = np.array([r for r, _ in sig_rows])
             ws = np.array([w for _, w in sig_rows])
@@ -266,16 +318,31 @@ def recommend(
     candidates = [
         i
         for i, m in enumerate(catalog)
-        if m.id not in exclude and (media_type is None or m.type == media_type) and can_be_suggested(m)
+        if m.id not in exclude
+        and (media_type is None or m.type == media_type)
+        and (allow is None or m.id in allow)
+        and can_be_suggested(m)
+        and adj.factor(m, adjust) > 0  # o que a pessoa tirou do cálculo não é sugerido
     ]
     if not candidates:
         return ("hybrid" if use_collab else "content"), []
     cand = np.array(candidates)
     c_norm = _minmax(content[cand])
-    if use_collab and settings.use_external_neighbors:
-        # A base externa só cobre filmes: as séries seguem pelo conteúdo, para não sumirem do feed
-        alpha = np.array([EXTERNAL_CONTENT_WEIGHT if catalog[i].type == "movie" else 1.0 for i in cand])
-        cf_norm = _minmax(collab[cand])
+    if use_collab and external:
+        # Filmes e séries têm fontes diferentes, com notas que não se comparam: cada tipo é normalizado à parte. Um tipo
+        # sem vizinho nenhum segue só pelo conteúdo, para não sumir do feed
+        # O colaborativo pesa conforme quanto do que a pessoa curtiu daquele tipo a fonte conhece: se o MovieLens só
+        # conhece um dos três filmes curtidos, esse filme não explica o feed inteiro
+        alpha, cf_norm = np.ones(len(cand)), np.zeros(len(cand))
+        kinds = np.array([catalog[i].type for i in cand])
+        known = np.asarray(item_sim.getnnz(axis=1)).ravel() > 0
+        for kind, weight in EXTERNAL_CONTENT_WEIGHTS.items():
+            mask = kinds == kind
+            liked = [(r, w) for r, w in sig_rows if w > 0 and catalog[r].type == kind]
+            coverage = sum(w for r, w in liked if known[r]) / (sum(w for _, w in liked) or 1)
+            if mask.any() and coverage > 0 and np.any(collab[cand][mask]):
+                cf_norm[mask] = _minmax(collab[cand][mask])
+                alpha[mask] = 1 - (1 - weight) * coverage
         strategy = "hybrid"
     elif use_collab:
         alpha = np.full(len(cand), 0.8 if len(sig_rows) < 5 else 0.5)
@@ -285,7 +352,16 @@ def recommend(
         alpha, cf_norm, strategy = np.ones(len(cand)), np.zeros(len(cand)), "content"
     pop = np.array([catalog[i].popularity for i in cand]) / 100.0
     blend = alpha * c_norm + (1 - alpha) * cf_norm
-    final = blend + POPULARITY_BONUS * pop
+    if adjust:  # "mais disso" e "menos daquilo" (RFF07, RFF08)
+        blend = blend * np.array([adj.factor(catalog[i], adjust) for i in cand])
+    bonus, familiar_penalty, prefix = DISCOVERY.get(discovery, DISCOVERY["taste"])
+    if familiar_penalty:
+        # Quanto do que a pessoa curtiu é do gênero de cada candidato: os mais consumidos perdem peso
+        liked_genres = Counter(g for mid, w in signals.items() if w > 0 and mid in index for g in catalog[index[mid]].genres or [])
+        total = sum(liked_genres.values()) or 1
+        familiar = np.array([max((liked_genres[g] / total for g in catalog[i].genres or []), default=0.0) for i in cand])
+        blend = blend * (1 - familiar_penalty * familiar / max(familiar.max(), 1e-9))
+    final = blend + (POPULARITY_BONUS if bonus is None else bonus) * pop
 
     def main_genre(pos: int) -> str:
         return (catalog[cand[pos]].genres or ["?"])[0]
@@ -307,7 +383,7 @@ def recommend(
     reason_uses: Counter[int] = Counter()  # evita repetir o mesmo título em todos os motivos
     for pos, score in picked:
         ci = int(cand[pos])
-        reason = _reason(
+        reason, because = _reason(
             ci,
             catalog,
             X,
@@ -321,12 +397,13 @@ def recommend(
             collab_share=(1 - alpha[pos]) * cf_norm[pos],
             reason_uses=reason_uses,
         )
-        recs.append(Recommendation(catalog[ci], score, reason, strategy))
+        text = prefix + reason[:1].lower() + reason[1:] if prefix else reason
+        recs.append(Recommendation(catalog[ci], score, text, strategy, because))
 
     # Completa com mídias em alta se faltarem itens
     if len(recs) < limit:
         have = exclude | {r.media.id for r in recs}
-        recs += trending(db, media_type, limit - len(recs), have)
+        recs += trending(db, media_type, limit - len(recs), have, allow)
     return strategy, recs
 
 
@@ -336,7 +413,10 @@ def similar_titles(db: Session, user: User, media_id: int, limit: int = 12) -> l
     index = {m.id: i for i, m in enumerate(catalog)}
     media = catalog[index[media_id]]
     exclude = excluded_ids(db, user.id) | {media_id}
-    usable = [m for m in catalog if m.type == media.type and m.id not in exclude and can_be_suggested(m)]
+    usable = [
+        m for m in catalog
+        if m.type == media.type and m.id not in exclude and (can_be_suggested(m) or m.type == "album")
+    ]
     by_id = {m.id: m for m in usable}
 
     picked: list[Media] = []
@@ -398,10 +478,18 @@ def _item_similarity(db: Session, index: dict[int, int], n_items: int) -> np.nda
                 cols.append(index[mid])
                 vals.append(w)
     R = sparse.csr_matrix((vals, (rows, cols)), shape=(len(per_user), n_items))
-    col_norm = np.sqrt(np.asarray(R.multiply(R).sum(axis=0)).ravel())
-    col_norm[col_norm == 0] = 1.0
-    Rn = R @ sparse.diags(1.0 / col_norm)
-    sim = np.asarray((Rn.T @ Rn).todense())
+    return cooccurrence_similarity(np.asarray((R.T @ R).todense()))
+
+
+def cooccurrence_similarity(products: np.ndarray, alpha: float = NEIGHBOR_ALPHA) -> np.ndarray:
+    """Similaridade item x item a partir dos produtos entre as colunas da matriz pessoa x título (`R.T @ R`).
+
+    A linha é o título que a pessoa curtiu; a coluna, o candidato. Com `alpha` = 0,5, é o cosseno simples. Com menos,
+    o candidato muito popular é dividido por mais (cosseno assimétrico) e deixa de ser vizinho de tudo (RNFF10).
+    """
+    squares = np.clip(np.diag(products), 0, None).astype(float)  # o quadrado da norma de cada título
+    squares[squares == 0] = 1.0
+    sim = products / (squares[:, None] ** alpha) / (squares[None, :] ** (1 - alpha))
     np.fill_diagonal(sim, 0.0)
     return sim
 
@@ -419,15 +507,16 @@ def _reason(
     content_share: float,
     collab_share: float,
     reason_uses: Counter[int],
-) -> str:
-    """Explica a sugestão a partir do item do histórico que mais contribuiu."""
+) -> tuple[str, tuple[str, str] | None]:
+    """Explica a sugestão a partir do item do histórico que mais contribuiu. Devolve o texto e o que está por trás
+    dele (um título, uma pessoa, um gênero ou uma década), para o "Não por esse motivo"."""
     positives = [(r, w) for r, w in sig_rows if w > 0]
 
     if item_sim is not None and collab_share > content_share and positives:
         r, _ = max(positives, key=lambda rw: rw[1] * item_sim[rw[0], ci] / (1 + reason_uses[rw[0]]))
         if item_sim[r, ci] > 0:
             reason_uses[r] += 1
-            return f"Quem curtiu {catalog[r].title} também curtiu"
+            return f"Quem curtiu {catalog[r].title} também curtiu", ("title", str(catalog[r].id))
 
     best_item, best_val, best_rank = None, 0.0, 0.0
     for r, w in positives:
@@ -439,17 +528,17 @@ def _reason(
 
     if best_item is not None and best_val >= pref_val:
         reason_uses[best_item] += 1
-        return f"Porque você curtiu {catalog[best_item].title}"
+        return f"Porque você curtiu {catalog[best_item].title}", ("title", str(catalog[best_item].id))
     media = catalog[ci]
     creators = [c for c in pref_creators if c in (media.creators or [])]
     if creators:
-        return f"Porque você curte {creators[0]}"
+        return f"Porque você curte {creators[0]}", ("person", creators[0])
     matching = [g for g in pref_genres if g in (media.genres or [])]
     if matching:
-        return f"Porque você gosta de {matching[0]}"
+        return f"Porque você gosta de {matching[0]}", ("genre", matching[0])
     decade = (media.year // 10) * 10 if media.year else None
     if decade in pref_decades:
-        return f"Porque você curte os {decade_label(decade)}"
+        return f"Porque você curte os {decade_label(decade)}", ("decade", str(decade))
     if best_item is not None:
-        return f"Porque você curtiu {catalog[best_item].title}"
-    return "Combina com o seu perfil"
+        return f"Porque você curtiu {catalog[best_item].title}", ("title", str(catalog[best_item].id))
+    return "Combina com o seu perfil", None

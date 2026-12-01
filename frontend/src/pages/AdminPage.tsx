@@ -4,11 +4,12 @@ import { api } from "../api";
 import Poster from "../components/Poster";
 import { StarsDisplay } from "../components/Stars";
 import { Avatar } from "../components/WatchedBy";
-import { formatDate, plural, timeAgo } from "../format";
-import type { AdminReview, AdminUser, ExternalTitle, Media, MediaInput, Metrics, VariantMetrics } from "../types";
+import { MEDIA_STYLE, formatDate, plural, timeAgo } from "../format";
+import type { AdminComment, AdminReport, AdminReview, AdminUser, ExternalTitle, Media, MediaInput, Metrics, VariantMetrics } from "../types";
 import { TAPE_COLORS, tabColor } from "../ui";
 import { usePageTitle } from "../usePageTitle";
 import HandNote from "../components/HandNote";
+import { CountUp } from "../motion";
 
 type Tab = "metrics" | "users" | "catalog" | "moderation";
 
@@ -59,6 +60,12 @@ function pct(v: number) {
 
 const RED_INK = "text-[#b9452f]";
 
+/** Satisfação em linguagem simples (RFF04): das aceitas que ganharam nota, quantas ficaram com 3,5 ou mais. */
+function satisfactionInWords(m: VariantMetrics): string {
+  if (m.satisfaction_rate == null) return "Ainda nenhuma sugestão aceita ganhou nota.";
+  return `Das ${plural(m.rated, "aceita que ganhou nota", "aceitas que ganharam nota")}, ${m.satisfied} ${m.satisfied === 1 ? "ficou" : "ficaram"} com 3,5 ou mais.`;
+}
+
 /** Diz a taxa em linguagem simples: "de cada 100 sugestões, 54 viraram Quero ver ou Já vi". */
 function inWords(rate: number): string {
   return `De cada 100 sugestões que apareceram, ${Math.round(rate * 100)} viraram Quero ver ou Já vi.`;
@@ -70,12 +77,14 @@ function VariantCard({ m, label, note }: { m: VariantMetrics; label: string; not
     <div className="card p-5">
       <p className="text-xs font-semibold tracking-wider text-muted uppercase">{label}</p>
       <p className="font-hand text-lg leading-5 text-accent">{note}</p>
-      <p className="mt-3 text-4xl font-extrabold text-accent">{pct(m.acceptance_rate)}</p>
+      <p className="mt-3 text-4xl font-extrabold text-accent">
+        <CountUp value={pct(m.acceptance_rate)} />
+      </p>
       <p className="text-sm text-stone-300">{inWords(m.acceptance_rate)}</p>
       {/* O que aconteceu com as sugestões exibidas, em uma barra só */}
       {/* A barra usa a taxa de aceitação: Quero ver e Já vi no mesmo título contam uma vez só */}
-      <div className="mt-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-bg" aria-hidden>
-        <div className="bg-accent" style={{ width: pct(m.acceptance_rate) }} title={`Aceitas: ${pct(m.acceptance_rate)}`} />
+      <div className="bar-grow mt-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-bg" aria-hidden>
+        <div className="bg-accent" style={{ width: `${m.acceptance_rate * 100}%` }} title={`Aceitas: ${pct(m.acceptance_rate)}`} />
         <div className="bg-[#76655b]" style={{ width: share(m.dismiss) }} title={`Não me interesso: ${m.dismiss}`} />
       </div>
       <dl className="mt-4 grid grid-cols-[1fr_auto] gap-y-1 text-sm">
@@ -95,7 +104,12 @@ function VariantCard({ m, label, note }: { m: VariantMetrics; label: string; not
           <span className="h-2.5 w-2.5 rounded-sm bg-[#76655b]" /> Não me interesso
         </dt>
         <dd className="text-right">{m.dismiss}</dd>
+        <dt className="mt-2 border-t border-line/60 pt-2 font-semibold text-stone-200">Satisfação</dt>
+        <dd className="mt-2 border-t border-line/60 pt-2 text-right font-semibold">
+          {m.satisfaction_rate == null ? "–" : pct(m.satisfaction_rate)}
+        </dd>
       </dl>
+      <p className="mt-1 text-xs text-muted">{satisfactionInWords(m)}</p>
     </div>
   );
 }
@@ -134,15 +148,7 @@ function MetricsTab() {
 
   if (error) return <p className="text-red-300">{error}</p>;
   if (!m) return <HandNote>Somando os números...</HandNote>;
-  const [a, b] = m.by_variant;
   const warning = dataWarning(m);
-  const diff = Math.round((a.acceptance_rate - b.acceptance_rate) * 100);
-  const comparison =
-    a.shown === 0 || b.shown === 0
-      ? "Ainda falta um dos grupos ver sugestões para dar para comparar."
-      : diff === 0
-        ? "Os dois grupos aceitaram na mesma proporção."
-        : `O grupo A, com o recomendador híbrido, aceitou ${Math.abs(diff)} ${Math.abs(diff) === 1 ? "ponto" : "pontos"} ${diff > 0 ? "a mais" : "a menos"} que o grupo B.`;
   return (
     <div>
       {/* O resumo vem primeiro, numa folha, em frases; os números detalhados ficam embaixo */}
@@ -151,21 +157,17 @@ function MetricsTab() {
         <p className={`font-hand text-2xl leading-8 font-bold ${RED_INK}`}>Em resumo:</p>
         <p className="font-display text-2xl leading-tight font-bold">{inWords(m.overall.acceptance_rate)}</p>
         <ul className="mt-2 font-hand text-xl leading-8 font-semibold opacity-85">
-          <li>
-            → {comparison}
-            {m.trending_shown > 0 &&
-              ` A comparação deixa de fora ${plural(m.trending_shown, "sugestão Em alta", "sugestões Em alta")}, que são iguais nos dois grupos.`}
-          </li>
+          <li>→ Satisfação: {satisfactionInWords(m.overall).toLowerCase()}</li>
+          <li>→ Todo mundo recebe o recomendador completo, o híbrido: o teste A/B acabou na entrega final, em 26/11.</li>
           <li>
             → {warning.title}: {warning.text}
           </li>
         </ul>
       </section>
 
-      <div className="mt-6 grid gap-4 md:grid-cols-3">
-        <VariantCard m={m.overall} label="Todo mundo" note="todas as sugestões, inclusive as Em alta" />
-        <VariantCard m={a} label="Grupo A (híbrido)" note="só as personalizadas: gosto da pessoa + gosto parecido" />
-        <VariantCard m={b} label="Grupo B (só conteúdo)" note="só as personalizadas: gosto da pessoa" />
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <VariantCard m={m.overall} label="Todas as sugestões" note="inclusive as Em alta, de quem ainda não tem histórico" />
+        <VariantCard m={m.by_variant[0]} label="Só as personalizadas" note="pelo gosto da pessoa e de quem curte coisas parecidas" />
       </div>
       <div className="mt-4 flex flex-wrap gap-6 text-sm text-muted">
         <span>Pessoas reais: {m.real_users}</span>
@@ -175,6 +177,42 @@ function MetricsTab() {
         </button>
       </div>
 
+      <section className="card mt-8 p-5" aria-labelledby="por-ponte">
+        <h2 id="por-ponte" className="font-display text-lg font-bold">
+          Discos sugeridos, por tipo de ponte (EXP03)
+        </h2>
+        <p className="mt-1 text-sm text-muted">
+          Que ligação entre filme e música as pessoas mais aceitam. A ponte é a mais forte entre o disco e o que a
+          pessoa curte hoje, e vale a mesma janela de {m.acceptance_window_days} dias.
+        </p>
+        {m.by_bridge.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">Nenhum disco sugerido por ponte apareceu na tela ainda.</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[420px] text-left text-sm">
+              <thead className="text-xs tracking-wide text-muted uppercase">
+                <tr className="border-b border-line">
+                  <th className="py-2 pr-4 font-semibold">Ponte</th>
+                  <th className="py-2 pr-4 text-right font-semibold">Apareceram</th>
+                  <th className="py-2 pr-4 text-right font-semibold">Aceitos</th>
+                  <th className="py-2 text-right font-semibold">Aceitação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {m.by_bridge.map((b) => (
+                  <tr key={b.kind} className="border-b border-line/50">
+                    <td className="py-2 pr-4">{b.label}</td>
+                    <td className="py-2 pr-4 text-right tabular-nums">{b.shown}</td>
+                    <td className="py-2 pr-4 text-right tabular-nums">{b.accepted}</td>
+                    <td className="py-2 text-right tabular-nums">{pct(b.acceptance_rate)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       <div className="mt-8 grid items-start gap-6 md:grid-cols-2">
         <section className="paper relative rounded-sm py-6 pr-6 pl-14">
           <span aria-hidden className="tape -top-2.5 left-1/2 -translate-x-1/2 rotate-2" style={{ background: TAPE_COLORS[2] }} />
@@ -182,20 +220,18 @@ function MetricsTab() {
           <ul className="mt-1 space-y-2 text-sm leading-6">
             <li>
               <b>Taxa de aceitação:</b> das sugestões que apareceram na tela, quantas a pessoa marcou como Quero ver ou
-              Já vi. Uma sugestão só conta quando pelo menos metade do card fica na tela por 1 segundo.
+              Já vi. Uma sugestão só conta quando pelo menos metade do card fica na tela por 1 segundo, e a reação só
+              conta se vier até {m.acceptance_window_days} dias depois de a sugestão aparecer.
             </li>
             <li>
-              <b>Grupo A:</b> recebe o recomendador híbrido, que junta as características dos títulos com o que
-              pessoas de gosto parecido curtiram.
+              <b>Satisfação:</b> das sugestões aceitas que depois ganharam nota no diário, quantas ficaram com 3,5 ou mais.
+              A aceitação mede interesse; a satisfação, se a pessoa gostou.
             </li>
             <li>
-              <b>Grupo B:</b> recebe só as características dos títulos. Serve de comparação.
+              <b>Recomendador:</b> todo mundo recebe o híbrido, que junta as características dos títulos com o que
+              pessoas de gosto parecido curtiram. Até 26/11 houve um teste A/B contra a versão só de conteúdo; os testes
+              com o MovieLens (EXP01 e EXP04) já mostravam o híbrido à frente, e na entrega final ele ficou para todos.
             </li>
-            <li>
-              Os grupos são comparados só pelas sugestões personalizadas. As "Em alta", de quem ainda não tem
-              histórico, são iguais nos dois grupos e entram só na taxa de todo mundo.
-            </li>
-            <li>Cada pessoa entra em um grupo ao se cadastrar, e só este painel mostra o grupo.</li>
             <li>O que alguém registra pelo + Registrar não entra na taxa: não veio de uma sugestão.</li>
           </ul>
         </section>
@@ -206,7 +242,7 @@ function MetricsTab() {
           <h2 className="font-hand text-2xl leading-8 font-bold">Como o recomendador está agora</h2>
           <ul className="mt-1 space-y-2 text-sm leading-6">
             <li>
-              <b>Catálogo:</b> {m.catalog_size} títulos ({m.movies} filmes e {m.series} séries).
+              <b>Catálogo:</b> {m.catalog_size} títulos ({m.movies} filmes, {m.series} séries e {m.albums} álbuns).
             </li>
             <li>
               <b>MovieLens:</b> {m.external_neighbors_enabled ? "ligado" : "desligado"}, com {m.titles_with_neighbors}{" "}
@@ -257,7 +293,6 @@ function UsersTab() {
     const when = (iso: string) => new Date(iso.endsWith("Z") ? iso : `${iso}Z`).getTime();
     const shown = items.reduce((sum, u) => sum + u.shown, 0);
     const accepted = items.reduce((sum, u) => sum + u.accepted, 0);
-    const groupA = items.filter((u) => u.ab_group === "A").length;
     return [
       { value: String(data?.total ?? 0), label: kind === "simulated" ? "pessoas simuladas" : "pessoas" },
       { value: String(items.filter((u) => when(u.created_at) >= since).length), label: `chegaram nos últimos ${ACTIVE_DAYS} dias` },
@@ -266,7 +301,6 @@ function UsersTab() {
       { value: String(items.reduce((sum, u) => sum + u.diary_entries, 0)), label: "registros no diário" },
       { value: String(items.reduce((sum, u) => sum + u.reviews, 0)), label: "resenhas escritas" },
       { value: shown ? `${Math.round((accepted / shown) * 100)}%` : "–", label: "das sugestões vistas foram aceitas" },
-      { value: `${groupA} · ${items.length - groupA}`, label: "no grupo A · no grupo B" },
     ].map((note, i) => ({ ...note, color: NOTE_COLORS[i % NOTE_COLORS.length] }));
   }, [data, kind]);
 
@@ -286,7 +320,9 @@ function UsersTab() {
             className="postit flex aspect-[4/3] flex-col justify-center px-3 text-center"
             style={{ "--note": note.color, rotate: `${[-2, 1.5, -1, 2, -1.5, 1, -2, 1.5][i]}deg` } as CSSProperties}
           >
-            <span className="font-hand text-4xl leading-none font-bold">{note.value}</span>
+            <span className="font-hand text-4xl leading-none font-bold">
+              <CountUp value={note.value} />
+            </span>
             <span className="mt-1 font-hand text-lg leading-5 font-semibold">{note.label}</span>
           </li>
         ))}
@@ -331,7 +367,6 @@ function UsersTab() {
             <thead className="text-xs tracking-wider text-muted uppercase">
               <tr className="border-b border-line">
                 <th className="py-2 pr-4 font-semibold">Pessoa</th>
-                <th className="py-2 pr-4 font-semibold">Grupo</th>
                 <th className="py-2 pr-4 font-semibold">Entrou em</th>
                 <th className="py-2 pr-4 text-right font-semibold">Diário</th>
                 <th className="py-2 pr-4 text-right font-semibold">Resenhas</th>
@@ -345,7 +380,7 @@ function UsersTab() {
                 <tr key={u.id} className="border-b border-line/60">
                   <td className="py-3 pr-4">
                     <div className="flex items-center gap-3">
-                      <Avatar name={u.name} size="h-8 w-8" />
+                      <Avatar name={u.name} userId={u.id} size="h-8 w-8" />
                       <div className="min-w-0">
                         <p className="font-semibold">
                           {u.name}
@@ -356,7 +391,6 @@ function UsersTab() {
                       </div>
                     </div>
                   </td>
-                  <td className="py-3 pr-4 text-stone-300">{u.ab_group === "A" ? "A · híbrido" : "B · só conteúdo"}</td>
                   <td className="py-3 pr-4 text-stone-300">{formatDate(u.created_at.slice(0, 10))}</td>
                   <td className="py-3 pr-4 text-right tabular-nums">{u.diary_entries}</td>
                   <td className="py-3 pr-4 text-right tabular-nums">{u.reviews}</td>
@@ -512,7 +546,7 @@ function CatalogTab() {
                     {m.title}
                   </Link>
                 </td>
-                <td className="py-2 pr-4">{m.type === "movie" ? "Filme" : "Série"}</td>
+                <td className="py-2 pr-4">{MEDIA_STYLE[m.type].label}</td>
                 <td className="py-2 pr-4">{m.year}</td>
                 <td className="py-2 pr-4 text-muted">{m.genres.join(", ")}</td>
                 <td className="py-2 pr-4 text-muted">{SOURCE_LABEL[m.source] ?? m.source}</td>
@@ -645,26 +679,142 @@ function TmdbPanel({ onChange }: { onChange: () => void }) {
 }
 
 // ------------------------------------------------------------------ Moderação
+const REASON_LABEL: Record<string, string> = { spoiler: "spoiler", ofensa: "ofensa", spam: "spam", outro: "outro motivo" };
+
+/** As resenhas denunciadas, da mais denunciada para a menos, com o que cada decisão faz. */
+function Reports({ reports, onDecide }: { reports: AdminReport[]; onDecide: () => void }) {
+  if (reports.length === 0) return <HandNote className="mt-4">Nenhuma denúncia aberta. Tudo em ordem!</HandNote>;
+  const decide = async (id: number, action: "spoiler" | "not_spoiler" | "hide" | "dismiss") => {
+    await api.adminDecideReport(id, action);
+    onDecide();
+  };
+  return (
+    <div className="mt-4 space-y-3">
+      {reports.map((r) => (
+        <div key={r.entry_id} className="card p-4">
+          <p className="text-sm">
+            <span className="font-semibold">{r.user_name}</span> <span className="text-muted">sobre</span>{" "}
+            <Link to={`/media/${r.media_id}`} className="font-semibold text-accent">
+              {r.media_title}
+            </Link>
+            <span className="text-muted"> · {plural(r.reports, "denúncia", "denúncias")}: </span>
+            {Object.entries(r.reasons)
+              .map(([k, n]) => `${n} de ${REASON_LABEL[k] ?? k}`)
+              .join(", ")}
+          </p>
+          {r.spoiler && <p className="mt-1 text-xs font-semibold text-accent">Já aparece escondida como spoiler</p>}
+          <p className="mt-2 break-words whitespace-pre-line text-stone-200">{r.review}</p>
+          {r.notes.length > 0 && (
+            <ul className="mt-2 space-y-1 text-sm text-muted">
+              {r.notes.map((n, i) => (
+                <li key={i}>“{n}”</li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {r.spoiler ? (
+              <button className="btn-ghost px-3 py-1 text-sm" onClick={() => decide(r.entry_id, "not_spoiler")}>
+                Não é spoiler: mostrar
+              </button>
+            ) : (
+              <button className="btn-ghost px-3 py-1 text-sm" onClick={() => decide(r.entry_id, "spoiler")}>
+                Esconder como spoiler
+              </button>
+            )}
+            {r.spoiler && (
+              <button className="btn-ghost px-3 py-1 text-sm" onClick={() => decide(r.entry_id, "spoiler")}>
+                Confirmar o spoiler
+              </button>
+            )}
+            <button className="btn-danger px-3 py-1 text-sm" onClick={() => decide(r.entry_id, "hide")}>
+              Ocultar a resenha
+            </button>
+            <button className="btn-skip px-3 py-1 text-sm" onClick={() => decide(r.entry_id, "dismiss")}>
+              Descartar as denúncias
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ModerationTab() {
   const [reviews, setReviews] = useState<AdminReview[]>([]);
+  const [comments, setComments] = useState<AdminComment[]>([]);
+  const [reports, setReports] = useState<AdminReport[]>([]);
+  const [what, setWhat] = useState<"reports" | "reviews" | "comments">("reports");
   const [filter, setFilter] = useState<"all" | "visible" | "hidden">("all");
-  const load = () => api.adminReviews().then(setReviews);
+  const load = () => {
+    api.adminReviews().then(setReviews);
+    api.adminComments().then(setComments);
+    api.adminReports().then(setReports);
+  };
   useEffect(() => {
     load();
   }, []);
 
-  const shown = reviews.filter((r) => (filter === "all" ? true : filter === "hidden" ? r.review_hidden : !r.review_hidden));
+  const keep = (hidden: boolean) => (filter === "all" ? true : filter === "hidden" ? hidden : !hidden);
+  const shown = reviews.filter((r) => keep(r.review_hidden));
+  const shownComments = comments.filter((c) => keep(c.hidden));
 
   return (
     <div>
-      <div className="flex gap-2">
-        {(["all", "visible", "hidden"] as const).map((f) => (
-          <button key={f} onClick={() => setFilter(f)} className={`chip cursor-pointer ${filter === f ? "border-accent text-accent" : ""}`}>
-            {f === "all" ? "Todas" : f === "visible" ? "Visíveis" : "Ocultas"}
+      <div className="flex flex-wrap gap-2" role="group" aria-label="O que moderar">
+        {(
+          [
+            ["reports", `Denúncias${reports.length ? ` (${reports.length})` : ""}`],
+            ["reviews", "Resenhas"],
+            ["comments", "Comentários nas resenhas"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            aria-pressed={what === key}
+            onClick={() => setWhat(key)}
+            className={`chip cursor-pointer ${what === key ? "border-accent text-accent" : ""}`}
+          >
+            {label}
           </button>
         ))}
       </div>
-      <div className="mt-4 space-y-2">
+      {what === "reports" && <Reports reports={reports} onDecide={load} />}
+      <div className={`mt-3 flex gap-2 ${what === "reports" ? "hidden" : ""}`}>
+        {(["all", "visible", "hidden"] as const).map((f) => (
+          <button key={f} onClick={() => setFilter(f)} className={`chip cursor-pointer ${filter === f ? "border-accent text-accent" : ""}`}>
+            {f === "all" ? "Todos" : f === "visible" ? "Visíveis" : "Ocultos"}
+          </button>
+        ))}
+      </div>
+      {what === "comments" && (
+        <div className="mt-4 space-y-2">
+          {shownComments.length === 0 && <HandNote>Nenhum comentário por aqui.</HandNote>}
+          {shownComments.map((c) => (
+            <div key={c.id} className={`card flex flex-wrap items-center gap-4 p-4 ${c.hidden ? "opacity-60" : ""}`}>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm">
+                  <span className="font-semibold">{c.user_name}</span>{" "}
+                  <span className="text-muted">
+                    na resenha de {c.review_author} sobre {c.media_title}
+                  </span>
+                </p>
+                <p className="mt-1 text-xs text-muted">{c.user_email}</p>
+                <p className="mt-2 break-words whitespace-pre-line text-stone-200">{c.text}</p>
+              </div>
+              <button
+                className={c.hidden ? "btn-ghost" : "btn-danger"}
+                onClick={async () => {
+                  await api.adminModerateComment(c.id, !c.hidden);
+                  load();
+                }}
+              >
+                {c.hidden ? "Restaurar" : "Ocultar"}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className={`mt-4 space-y-2 ${what === "reviews" ? "" : "hidden"}`}>
         {shown.length === 0 && <HandNote>Nenhuma resenha por aqui.</HandNote>}
         {shown.map((r) => (
           <div key={r.id} className={`card flex flex-wrap items-center gap-4 p-4 ${r.review_hidden ? "opacity-60" : ""}`}>

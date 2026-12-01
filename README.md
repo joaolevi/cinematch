@@ -9,7 +9,8 @@ O Tastory une as duas coisas: **um diário** + **um recomendador** que combina o
 (gênero, tags, diretor, década) com o gosto de usuários parecidos com você.
 
 Este repositório tem a **API (backend)**, com integração real com o **TMDB**, e a **interface** em
-[`frontend/`](frontend). O contrato entre as duas partes está em [`docs/tecnico/API.md`](docs/tecnico/API.md).
+[`frontend/`](frontend). O contrato entre as duas partes é o Swagger (`/docs` e [`openapi.json`](docs/tecnico/openapi.json)), com o guia de
+uso em [`docs/tecnico/API.md`](docs/tecnico/API.md).
 
 ```bash
 ./demo.sh --reset    # recria o banco (mock + TMDB) e sobe API + interface → http://localhost:5173
@@ -74,7 +75,15 @@ uvicorn app.main:app --reload
 ```
 
 Na primeira execução o banco SQLite (`backend/tastory.db`) é criado e populado automaticamente com
-o catálogo mockado. Para recriar do zero: `cd backend && python -m scripts.seed`.
+o catálogo mockado. Para recriar do zero: `cd backend && python -m scripts.seed`. O banco muda por migrações
+(`backend/migrations/`): veja "Mudanças no banco" no [CONTRIBUTING](CONTRIBUTING.md#mudanças-no-banco).
+
+O seed também monta a **vitrine** (`backend/app/vitrine.py`), para ver o sistema com dados: a conta demo
+(`demo@tastory.dev`) ganha diário com filmes, séries e discos, Quero ver, uma lista, os cinco favoritos, nota nos
+episódios de Dark e o desafio do mês pela metade; e cinco pessoas de exemplo (`@vitrine.tastory.dev`, com a senha da
+demo) entram com resenhas, curtidas e comentários na Comunidade. As datas são relativas ao dia em que o seed roda.
+Para preencher um banco que já existe, sem apagar nada: `make vitrine` (pode rodar de novo, nada se repete). Para
+recriar sem ela: `python -m scripts.seed --sem-vitrine`. As pessoas de exemplo ficam fora das métricas de pessoas reais.
 
 ### Atalhos com make
 
@@ -184,6 +193,7 @@ cinematch/
 ├── backend/
 │   ├── app/            # main, models, schemas, auth, crud, seed, routers/, services/ (recommender, catalog, tmdb, metrics)
 │   ├── data/           # catálogos mockados (JSON)
+│   ├── migrations/     # migrações do banco (Alembic)
 │   ├── scripts/        # seed, avaliação e comparação de modelos do recomendador, importação do MovieLens
 │   └── tests/          # pytest (+ integration/ com o TMDB real)
 ├── frontend/           # interface (React, TypeScript e Tailwind)
